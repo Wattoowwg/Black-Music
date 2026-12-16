@@ -205,8 +205,9 @@ fun PlayerScreen() {
     var tracks by remember { mutableStateOf<List<Track>>(emptyList()) }
     var permissionDenied by remember { mutableStateOf(false) }
 
-    // Har gaane ka genre (Uri -> label). Analysis ke saath ye bharta jayega.
     val genres = remember { mutableStateMapOf<Uri, String>() }
+    val hidden = remember { mutableStateMapOf<Uri, Boolean>() }
+    val displayNames = remember { mutableStateMapOf<Uri, Pair<String, String>>() }
     var selectedGenre by remember { mutableStateOf<String?>(null) }
 
     val permission = if (Build.VERSION.SDK_INT >= 33) {
@@ -234,25 +235,40 @@ fun PlayerScreen() {
 
     LaunchedEffect(volume.value) { player.volume = volume.value }
 
-    // Background mein har gaane ka genre nikalna
+    // Background mein analysis: genre aur gaana hai ya nahi
     LaunchedEffect(tracks) {
         for (t in tracks) {
             if (genres.containsKey(t.uri)) continue
-            val g = withContext(Dispatchers.IO) { GenreClassifier.topGenre(context, t.uri) }
-            genres[t.uri] = g ?: "Unknown"
+            val r = withContext(Dispatchers.IO) { GenreClassifier.analyse(context, t.uri) }
+            genres[t.uri] = r.genre ?: "Unknown"
+            hidden[t.uri] = !r.isSong
         }
     }
 
-    // Agla ya pichla gaana: usi genre ke gaano mein se
+    // Background mein sahi naam dhoondhna (MusicBrainz)
+    LaunchedEffect(tracks) {
+        for (t in tracks) {
+            if (displayNames.containsKey(t.uri)) continue
+            val r = withContext(Dispatchers.IO) { NameResolver.resolve(t.title, t.artist) }
+            displayNames[t.uri] = r ?: (t.title to t.artist)
+        }
+    }
+
+    fun shownName(t: Track): Pair<String, String> =
+        displayNames[t.uri] ?: (t.title to t.artist)
+
+    // Agla ya pichla gaana: sirf visible gaano mein se, usi genre ke
     fun pickIndex(dir: Int): Int {
-        if (tracks.isEmpty()) return -1
-        if (current < 0) return 0
+        val visible = tracks.indices.filter { hidden[tracks[it].uri] != true }
+        if (visible.isEmpty()) return -1
+        if (current < 0) return visible.first()
         val g = genres[tracks[current].uri]
         val pool = if (g == null || g == "Unknown") {
-            tracks.indices.toList()
+            visible
         } else {
-            tracks.indices.filter { genres[tracks[it].uri] == g }
+            visible.filter { genres[tracks[it].uri] == g }
         }
+        if (pool.isEmpty()) return -1
         val pos = pool.indexOf(current)
         if (pos == -1) return pool.first()
         return pool[(pos + dir + pool.size) % pool.size]
@@ -296,10 +312,11 @@ fun PlayerScreen() {
     }
 
     val track = tracks.getOrNull(current)
-    val currentGenre = track?.let { genres[it.uri] }
-    val genreList = genres.values.filter { it != "Unknown" }.distinct().sorted()
+    val genreList = genres.filter { hidden[it.key] != true }.values
+        .filter { it != "Unknown" }.distinct().sorted()
     val visibleIdx = tracks.indices.filter {
-        selectedGenre == null || genres[tracks[it].uri] == selectedGenre
+        hidden[tracks[it].uri] != true &&
+            (selectedGenre == null || genres[tracks[it].uri] == selectedGenre)
     }
 
     Column(
@@ -309,143 +326,7 @@ fun PlayerScreen() {
             .padding(horizontal = 20.dp, vertical = 24.dp)
     ) {
         if (track != null) {
+            val (curTitle, curArtist) = shownName(track)
             LiquidGlassPoster(
                 art = track.albumArt,
                 modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .fillMaxWidth(0.7f)
-                    .aspectRatio(1f)
-            )
-            Spacer(Modifier.height(20.dp))
-            Text(
-                track.title,
-                color = Color.White,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                track.artist,
-                color = Color.White.copy(alpha = 0.6f),
-                fontSize = 16.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = when (currentGenre) {
-                    null -> "Genre: analyse ho raha hai..."
-                    "Unknown" -> "Genre: pata nahi"
-                    else -> "Genre: $currentGenre"
-                },
-                color = Color.White.copy(alpha = 0.5f),
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(12.dp))
-            Slider(
-                value = if (duration > 0) position / duration.toFloat() else 0f,
-                onValueChange = { player.seekTo((it * duration).toLong()) },
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = Color.White,
-                    inactiveTrackColor = Color.DarkGray
-                )
-            )
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(onClick = { playAt(pickIndex(-1)) }) {
-                    Text("⏮", fontSize = 28.sp, color = Color.White)
-                }
-                TextButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) {
-                    Text(if (playing) "⏸" else "▶", fontSize = 36.sp, color = Color.White)
-                }
-                TextButton(onClick = { playAt(pickIndex(1)) }) {
-                    Text("⏭", fontSize = 28.sp, color = Color.White)
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-
-        when {
-            permissionDenied -> Text(
-                "Gaane dekhne ke liye storage ki permission dein",
-                color = Color.White.copy(alpha = 0.7f)
-            )
-            tracks.isEmpty() -> Text(
-                "Koi gaana nahi mila",
-                color = Color.White.copy(alpha = 0.7f)
-            )
-            genres.size < tracks.size -> Text(
-                "Analysis: ${genres.size} / ${tracks.size}",
-                color = Color.White.copy(alpha = 0.5f),
-                fontSize = 12.sp
-            )
-        }
-
-        if (genreList.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    FilterChip(
-                        selected = selectedGenre == null,
-                        onClick = { selectedGenre = null },
-                        label = { Text("Sab") }
-                    )
-                }
-                items(genreList) { g ->
-                    FilterChip(
-                        selected = selectedGenre == g,
-                        onClick = { selectedGenre = g },
-                        label = { Text(g, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-
-        LazyColumn(Modifier.weight(1f)) {
-            items(visibleIdx) { i ->
-                val t = tracks[i]
-                val selected = i == current
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { playAt(i) }
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AsyncImage(
-                        model = t.albumArt,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.DarkGray)
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            t.title,
-                            color = if (selected) Color.White else Color.White.copy(alpha = 0.85f),
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            t.artist,
-                            color = Color.Gray,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
