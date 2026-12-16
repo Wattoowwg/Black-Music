@@ -330,3 +330,125 @@ fun PlayerScreen() {
             LiquidGlassPoster(
                 art = track.albumArt,
                 modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .fillMaxWidth(0.7f)
+                    .aspectRatio(1f)
+            )
+            Spacer(Modifier.height(20.dp))
+            Text(
+                curTitle,
+                color = Color.White,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                curArtist,
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(12.dp))
+            Slider(
+                value = if (duration > 0) position / duration.toFloat() else 0f,
+                onValueChange = { player.seekTo((it * duration).toLong()) },
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = Color.White,
+                    inactiveTrackColor = Color.DarkGray
+                )
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = { playAt(pickIndex(-1)) }) {
+                    Text("⏮", fontSize = 28.sp, color = Color.White)
+                }
+                TextButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) {
+                    Text(if (playing) "⏸" else "▶", fontSize = 36.sp, color = Color.White)
+                }
+                TextButton(onClick = { playAt(pickIndex(1)) }) {
+                    Text("⏭", fontSize = 28.sp, color = Color.White)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        when {
+            permissionDenied -> Text(
+                "Gaane dekhne ke liye storage ki permission dein",
+                color = Color.White.copy(alpha = 0.7f)
+            )
+            tracks.isEmpty() -> Text(
+                "Koi gaana nahi mila",
+                color = Color.White.copy(alpha = 0.7f)
+            )
+        }
+
+        if (genreList.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(
+                        selected = selectedGenre == null,
+                        onClick = { selectedGenre = null },
+                        label = { Text("Sab") }
+                    )
+                }
+                items(genreList) { g ->
+                    FilterChip(
+                        selected = selectedGenre == g,
+                        onClick = { selectedGenre = g },
+                        label = { Text(g, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        LazyColumn(Modifier.weight(1f)) {
+            items(visibleIdx) { i ->
+                val t = tracks[i]
+                val (listTitle, listArtist) = shownName(t)
+                val selected = i == current
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { playAt(i) }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AsyncImage(
+                        model = t.albumArt,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.DarkGray)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            listTitle,
+                            color = if (selected) Color.White else Color.White.copy(alpha = 0.85f),
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            listArtist,
+                            color = Color.Gray,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
