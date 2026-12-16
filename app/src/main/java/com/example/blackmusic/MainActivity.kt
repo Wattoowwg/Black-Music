@@ -18,7 +18,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.item
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,8 +41,10 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,12 +76,10 @@ data class Track(
     val artist: String
 )
 
-// Ye words naam mein se hata diye jaate hain
 private val junkWords = Regex(
     "(?i)\\b(mp3|320\\s*kbps|128\\s*kbps|download|pagalworld|pagalfree|djmaza|official|video|audio|lyrics?|hd|full\\s*song)\\b"
 )
 
-// "Blue Eyes by Honey Singh mp3 download" -> ("Blue Eyes", "Honey Singh")
 fun cleanTitle(raw: String): Pair<String, String> {
     var s = raw.substringBeforeLast('.')
     s = s.replace(Regex("[\\[({][^\\])}]*[\\])}]"), " ")
@@ -120,7 +122,6 @@ fun loadTracks(context: Context): List<Track> {
             val name = c.getString(nameCol) ?: ""
             val path = c.getString(pathCol) ?: ""
 
-            // WhatsApp ki audio files chhod do
             if (path.contains("WhatsApp", ignoreCase = true) ||
                 name.startsWith("AUD-") || name.startsWith("PTT-")
             ) continue
@@ -167,14 +168,12 @@ fun LiquidGlassPoster(art: Uri, modifier: Modifier = Modifier) {
                 shape
             )
     ) {
-        // Blurred glow peeche
         AsyncImage(
             model = art,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.matchParentSize().blur(80.dp).alpha(0.6f)
         )
-        // Saaf poster
         AsyncImage(
             model = art,
             contentDescription = null,
@@ -185,7 +184,6 @@ fun LiquidGlassPoster(art: Uri, modifier: Modifier = Modifier) {
                 .clip(RoundedCornerShape(26.dp))
                 .background(Color.DarkGray)
         )
-        // Glass sheen
         Box(
             Modifier
                 .matchParentSize()
@@ -207,6 +205,10 @@ fun PlayerScreen() {
     val context = LocalContext.current
     var tracks by remember { mutableStateOf<List<Track>>(emptyList()) }
     var permissionDenied by remember { mutableStateOf(false) }
+
+    // Har gaane ka genre (Uri -> label). Analysis ke saath ye bharta jayega.
+    val genres = remember { mutableStateMapOf<Uri, String>() }
+    var selectedGenre by remember { mutableStateOf<String?>(null) }
 
     val permission = if (Build.VERSION.SDK_INT >= 33) {
         Manifest.permission.READ_MEDIA_AUDIO
@@ -233,9 +235,32 @@ fun PlayerScreen() {
 
     LaunchedEffect(volume.value) { player.volume = volume.value }
 
-    // Smooth transition: pehle fade-out, phir naye gaane ka fade-in
+    // Background mein har gaane ka genre nikalna
+    LaunchedEffect(tracks) {
+        for (t in tracks) {
+            if (genres.containsKey(t.uri)) continue
+            val g = withContext(Dispatchers.IO) { GenreClassifier.topGenre(context, t.uri) }
+            genres[t.uri] = g ?: "Unknown"
+        }
+    }
+
+    // Agla ya pichla gaana: usi genre ke gaano mein se
+    fun pickIndex(dir: Int): Int {
+        if (tracks.isEmpty()) return -1
+        if (current < 0) return 0
+        val g = genres[tracks[current].uri]
+        val pool = if (g == null || g == "Unknown") {
+            tracks.indices.toList()
+        } else {
+            tracks.indices.filter { genres[tracks[it].uri] == g }
+        }
+        val pos = pool.indexOf(current)
+        if (pos == -1) return pool.first()
+        return pool[(pos + dir + pool.size) % pool.size]
+    }
+
     fun playAt(i: Int) {
-        if (tracks.isEmpty()) return
+        if (tracks.isEmpty() || i < 0) return
         scope.launch {
             if (current >= 0 && player.isPlaying) {
                 volume.animateTo(0f, tween(350))
@@ -249,9 +274,8 @@ fun PlayerScreen() {
         }
     }
 
-    // Gaana khatam hone par agla
     val onEnded by rememberUpdatedState {
-        if (tracks.isNotEmpty()) playAt((current + 1) % tracks.size)
+        if (tracks.isNotEmpty()) playAt(pickIndex(1))
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -263,7 +287,6 @@ fun PlayerScreen() {
         onDispose { player.removeListener(listener) }
     }
 
-    // Progress update
     LaunchedEffect(Unit) {
         while (true) {
             position = player.currentPosition
@@ -274,6 +297,11 @@ fun PlayerScreen() {
     }
 
     val track = tracks.getOrNull(current)
+    val currentGenre = track?.let { genres[it.uri] }
+    val genreList = genres.values.filter { it != "Unknown" }.distinct().sorted()
+    val visibleIdx = tracks.indices.filter {
+        selectedGenre == null || genres[tracks[it].uri] == selectedGenre
+    }
 
     Column(
         Modifier
@@ -305,6 +333,17 @@ fun PlayerScreen() {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            Text(
+                text = when (currentGenre) {
+                    null -> "Genre: analyse ho raha hai..."
+                    "Unknown" -> "Genre: pata nahi"
+                    else -> "Genre: $currentGenre"
+                },
+                color = Color.White.copy(alpha = 0.5f),
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Spacer(Modifier.height(12.dp))
             Slider(
                 value = if (duration > 0) position / duration.toFloat() else 0f,
@@ -320,13 +359,13 @@ fun PlayerScreen() {
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { playAt((current - 1 + tracks.size) % tracks.size) }) {
+                TextButton(onClick = { playAt(pickIndex(-1)) }) {
                     Text("⏮", fontSize = 28.sp, color = Color.White)
                 }
                 TextButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) {
                     Text(if (playing) "⏸" else "▶", fontSize = 36.sp, color = Color.White)
                 }
-                TextButton(onClick = { playAt((current + 1) % tracks.size) }) {
+                TextButton(onClick = { playAt(pickIndex(1)) }) {
                     Text("⏭", fontSize = 28.sp, color = Color.White)
                 }
             }
@@ -342,10 +381,35 @@ fun PlayerScreen() {
                 "Koi gaana nahi mila",
                 color = Color.White.copy(alpha = 0.7f)
             )
+            genres.size < tracks.size -> Text(
+                "Analysis: ${genres.size} / ${tracks.size}",
+                color = Color.White.copy(alpha = 0.5f),
+                fontSize = 12.sp
+            )
+        }
+
+        if (genreList.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(
+                        selected = selectedGenre == null,
+                        onClick = { selectedGenre = null },
+                        label = { Text("Sab") }
+                    )
+                }
+                items(genreList) { g ->
+                    FilterChip(
+                        selected = selectedGenre == g,
+                        onClick = { selectedGenre = g },
+                        label = { Text(g, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
         }
 
         LazyColumn(Modifier.weight(1f)) {
-            items(tracks.size) { i ->
+            items(visibleIdx) { i ->
                 val t = tracks[i]
                 val selected = i == current
                 Row(
