@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.Log
 import org.tensorflow.lite.Interpreter
@@ -11,7 +12,7 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.*
-import android.media.MediaMetadataRetriever
+
 object GenreClassifier {
 
     private const val TAG = "GenreClassifier"
@@ -23,11 +24,15 @@ object GenreClassifier {
     private const val PATCH = 96
     private const val MAX_SECONDS = 30
     private const val PATCHES_TO_AVERAGE = 5
+    private const val MIN_SONG_SECONDS = 60
+    private const val MUSIC_THRESHOLD = 0.15f
 
     private var interpreter: Interpreter? = null
     private var labels: List<String> = emptyList()
     private val hann = DoubleArray(WIN) { 0.5 - 0.5 * cos(2 * PI * it / WIN) }
     private val melFilters: Array<DoubleArray> by lazy { buildMelFilters() }
+
+    data class Analysis(val genre: String?, val isSong: Boolean)
 
     @Synchronized
     fun init(context: Context) {
@@ -44,19 +49,20 @@ object GenreClassifier {
         }
     }
 
-    // Ye function background thread par chalayein (Dispatchers.IO)
-    fun topGenre(context: Context, uri: Uri): String? {
+    // Background thread par chalayein
+    fun analyse(context: Context, uri: Uri): Analysis {
         return try {
             init(context)
-            val interp = interpreter ?: return null
-            val audio = decodeToMono16k(context, uri) ?: return null
+            val interp = interpreter ?: return Analysis(null, false)
+            if (readDurationSec(context, uri) < MIN_SONG_SECONDS) return Analysis(null, false)
+            val audio = decodeToMono16k(context, uri) ?: return Analysis(null, false)
             val spec = logMel(audio)
-            if (spec.size < PATCH) return null
+            if (spec.size < PATCH) return Analysis(null, false)
 
             val outSize = interp.getOutputTensor(0).shape().fold(1) { a, b -> a * b }
             val inBuf = ByteBuffer.allocateDirect(PATCH * MEL_BINS * 4).order(ByteOrder.nativeOrder())
             val outBuf = ByteBuffer.allocateDirect(outSize * 4).order(ByteOrder.nativeOrder())
-            val total = FloatArray(outSize)
+            val avg = FloatArray(outSize)
 
             val maxStart = spec.size - PATCH
             for (p in 0 until PATCHES_TO_AVERAGE) {
@@ -69,15 +75,39 @@ object GenreClassifier {
                 outBuf.clear()
                 interp.run(inBuf, outBuf)
                 outBuf.rewind()
-                for (i in 0 until outSize) total[i] += outBuf.getFloat()
+                for (i in 0 until outSize) avg[i] += outBuf.getFloat() / PATCHES_TO_AVERAGE
             }
 
-            var best = 0
-            for (i in 1 until outSize) if (total[i] > total[best]) best = i
-            labels.getOrNull(best)
+            val speech = avg.getOrElse(labels.indexOf("Speech")) { 0f }
+            val music = avg.getOrElse(labels.indexOf("Music")) { 0f }
+
+            // Genre ke liye generic labels (Music, Speech) chhod kar best label lein
+            var best = -1
+            for (i in 0 until outSize) {
+                val name = labels.getOrNull(i) ?: continue
+                if (name == "Music" || name == "Speech") continue
+                if (best < 0 || avg[i] > avg[best]) best = i
+            }
+
+            Analysis(
+                genre = labels.getOrNull(best),
+                isSong = music >= MUSIC_THRESHOLD && music > speech
+            )
         } catch (e: Exception) {
-            Log.e(TAG, "classify failed", e)
-            null
+            Log.e(TAG, "analyse failed", e)
+            Analysis(null, false)
+        }
+    }
+
+    private fun readDurationSec(context: Context, uri: Uri): Long {
+        val mmr = MediaMetadataRetriever()
+        return try {
+            mmr.setDataSource(context, uri)
+            (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000
+        } catch (e: Exception) {
+            0L
+        } finally {
+            mmr.release()
         }
     }
 
