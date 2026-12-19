@@ -21,6 +21,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -32,8 +33,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.item
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -47,7 +48,12 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay30
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -238,7 +244,7 @@ sealed class ListFilter {
     data class Playlist(val name: String) : ListFilter()
 }
 
-private enum class Mode { None, Menu, AddPlaylist, NewPlaylist, Rename, About, Genres, Sound }
+private enum class Mode { None, Menu, AddPlaylist, NewPlaylist, Rename, About, Genres }
 
 private val junkWords = Regex(
     "(?i)\\b(mp3|320\\s*kbps|128\\s*kbps|download|pagalworld|pagalfree|djmaza|official|video|audio|lyrics?|hd|full\\s*song)\\b"
@@ -661,7 +667,7 @@ fun PlayerContent(player: Player) {
         else -> emptyList()
     }
 
-    val tiles: List<Pair<String, ListFilter>> = buildList {
+    val tiles: List<Pair<String, ListFilter>> = buildList<Pair<String, ListFilter>> {
         add("All" to ListFilter.All)
         if (liked.isNotEmpty()) add("Liked" to ListFilter.Liked)
         if (hiddenIds.isNotEmpty()) add("Hidden" to ListFilter.Hidden)
@@ -875,17 +881,11 @@ fun PlayerContent(player: Player) {
 
                     Spacer(Modifier.weight(1f))
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        LiquidPill(onClick = {
-                            target = cur
-                            mode = Mode.About
-                        }) {
-                            Text("About", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        LiquidPill(onClick = { mode = Mode.Sound }) {
-                            Text("Sound", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        }
+                    LiquidPill(onClick = {
+                        target = cur
+                        mode = Mode.About
+                    }) {
+                        Text("About", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Spacer(Modifier.height(12.dp))
 
@@ -1198,11 +1198,6 @@ fun PlayerContent(player: Player) {
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-            }
-
-            // ----- Sound settings -----
-            if (mode == Mode.Sound) {
-                SoundDialog(onDismiss = { closeMenu() })
             }
 
             // ----- Track menu, about, playlist aur rename -----
