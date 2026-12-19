@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay30
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -667,7 +668,7 @@ fun PlayerContent(player: Player) {
         else -> emptyList()
     }
 
-    val tiles: List<Pair<String, ListFilter>> = buildList<Pair<String, ListFilter>> {
+    val tiles: List<Pair<String, ListFilter>> = buildList {
         add("All" to ListFilter.All)
         if (liked.isNotEmpty()) add("Liked" to ListFilter.Liked)
         if (hiddenIds.isNotEmpty()) add("Hidden" to ListFilter.Hidden)
