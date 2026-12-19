@@ -1,33 +1,22 @@
 package com.example.blackmusic
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -36,11 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -124,7 +114,7 @@ fun GlassIcon(
     Box(
         Modifier
             .size(size)
-            .glass(size / 2)
+            .glass(size / 2f)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -142,7 +132,7 @@ fun GlassPlayButton(playing: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = if (playing) PauseIcon else PlayIcon,
+            imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
             contentDescription = if (playing) "Pause" else "Play",
             tint = Color.White,
             modifier = Modifier.size(44.dp)
@@ -150,44 +140,49 @@ fun GlassPlayButton(playing: Boolean, onClick: () -> Unit) {
     }
 }
 
-// Bubble jaisa thumb aur glossy tube jaisa track
+// Apna slider: tap aur drag dono se seek hota hai
 @Composable
 fun LiquidSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier) {
     val v = value.coerceIn(0f, 1f)
-    Slider(
-        value = v,
-        onValueChange = onChange,
-        modifier = modifier,
-        thumb = { _ ->
-            Box(
-                Modifier
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(Color.White, Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.15f))
-                        )
-                    )
-                    .border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
-            )
-        },
-        track = { _ ->
-            Canvas(Modifier.fillMaxWidth().height(12.dp)) {
-                val r = CornerRadius(size.height / 2, size.height / 2)
-                drawRoundRect(color = Color.White.copy(alpha = 0.18f), cornerRadius = r)
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White)),
-                    size = Size(size.width * v, size.height),
-                    cornerRadius = r
-                )
-                drawRoundRect(
-                    color = Color.White.copy(alpha = 0.5f),
-                    cornerRadius = r,
-                    style = Stroke(width = 1.dp.toPx())
+    Canvas(
+        modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { o -> onChange((o.x / size.width).coerceIn(0f, 1f)) }
                 )
             }
-        }
-    )
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { change, _ ->
+                        onChange((change.position.x / size.width).coerceIn(0f, 1f))
+                    }
+                )
+            }
+    ) {
+        val cy = size.height / 2f
+        val trackH = 10.dp.toPx()
+        val topLeft = Offset(0f, cy - trackH / 2f)
+        val radius = CornerRadius(trackH / 2f, trackH / 2f)
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.18f),
+            topLeft = topLeft,
+            size = Size(size.width, trackH),
+            cornerRadius = radius
+        )
+        drawRoundRect(
+            brush = Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White)),
+            topLeft = topLeft,
+            size = Size(size.width * v, trackH),
+            cornerRadius = radius
+        )
+        drawCircle(
+            color = Color.White,
+            radius = 11.dp.toPx(),
+            center = Offset(size.width * v, cy)
+        )
+    }
 }
 
 @Composable
@@ -215,10 +210,10 @@ fun LiquidNav(selected: Int, onSelect: (Int) -> Unit) {
                     .weight(1f)
                     .clip(RoundedCornerShape(26.dp))
                     .background(
-                        if (on) {
-                            if (liquid) Color(0xFF8B6CFF).copy(alpha = 0.7f) else Color.White.copy(alpha = 0.2f)
-                        } else {
-                            Color.Transparent
+                        when {
+                            !on -> Color.Transparent
+                            liquid -> Color(0xFF8B6CFF).copy(alpha = 0.7f)
+                            else -> Color.White.copy(alpha = 0.2f)
                         }
                     )
                     .clickable { onSelect(i) }
@@ -280,6 +275,3 @@ fun GlassDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Un
         )
     }
 }
-
-private val PlayIcon = Icons.Filled.PlayArrow
-private val PauseIcon = Icons.Filled.Pause
