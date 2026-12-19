@@ -23,24 +23,23 @@ class MusicService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val player = ExoPlayer.Builder(this).build()
-        val s = MediaSession.Builder(this, player)
+        session = MediaSession.Builder(this, player)
             .setCallback(Callback())
-            .build()
-        s.setMediaButtonPreferences(
-            listOf(
-                CommandButton.Builder()
-                    .setDisplayName("Back 30")
-                    .setIconResId(android.R.drawable.ic_media_rew)
-                    .setSessionCommand(SEEK_BACK)
-                    .build(),
-                CommandButton.Builder()
-                    .setDisplayName("Forward 30")
-                    .setIconResId(android.R.drawable.ic_media_ff)
-                    .setSessionCommand(SEEK_FWD)
-                    .build()
+            .setCustomLayout(
+                listOf(
+                    CommandButton.Builder()
+                        .setDisplayName("Back 30")
+                        .setIconResId(android.R.drawable.ic_media_rew)
+                        .setSessionCommand(SEEK_BACK)
+                        .build(),
+                    CommandButton.Builder()
+                        .setDisplayName("Forward 30")
+                        .setIconResId(android.R.drawable.ic_media_ff)
+                        .setSessionCommand(SEEK_FWD)
+                        .build()
+                )
             )
-        )
-        session = s
+            .build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
