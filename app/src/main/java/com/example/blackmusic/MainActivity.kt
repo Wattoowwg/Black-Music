@@ -29,18 +29,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -58,27 +47,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay30
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -268,7 +238,7 @@ sealed class ListFilter {
     data class Playlist(val name: String) : ListFilter()
 }
 
-private enum class Mode { None, Menu, AddPlaylist, NewPlaylist, Rename, About, Genres }
+private enum class Mode { None, Menu, AddPlaylist, NewPlaylist, Rename, About, Genres, Sound }
 
 private val junkWords = Regex(
     "(?i)\\b(mp3|320\\s*kbps|128\\s*kbps|download|pagalworld|pagalfree|djmaza|official|video|audio|lyrics?|hd|full\\s*song)\\b"
@@ -392,10 +362,9 @@ fun scoreMap(tracks: List<Track>, genres: Map<String, String>, liked: Set<String
     }
 }
 
-// ---------- BACKGROUND ----------
+// ---------- BACKGROUND AUR ALBUM ----------
 
 // Library: blurred album. Player: sharp album, neeche se dark gradient.
-// Dark mode mein sirf black.
 @Composable
 fun Backdrop(art: Uri?, sharp: Boolean) {
     val liquid = LocalLiquid.current
@@ -692,7 +661,7 @@ fun PlayerContent(player: Player) {
         else -> emptyList()
     }
 
-    val tiles: List<Pair<String, ListFilter>> = buildList<Pair<String, ListFilter>> {
+    val tiles: List<Pair<String, ListFilter>> = buildList {
         add("All" to ListFilter.All)
         if (liked.isNotEmpty()) add("Liked" to ListFilter.Liked)
         if (hiddenIds.isNotEmpty()) add("Hidden" to ListFilter.Hidden)
@@ -906,11 +875,17 @@ fun PlayerContent(player: Player) {
 
                     Spacer(Modifier.weight(1f))
 
-                    LiquidPill(onClick = {
-                        target = cur
-                        mode = Mode.About
-                    }) {
-                        Text("About", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LiquidPill(onClick = {
+                            target = cur
+                            mode = Mode.About
+                        }) {
+                            Text("About", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        LiquidPill(onClick = { mode = Mode.Sound }) {
+                            Text("Sound", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
 
@@ -1197,7 +1172,7 @@ fun PlayerContent(player: Player) {
                 }
             }
 
-            // ----- Categories (3 dots in player) -----
+            // ----- Categories (3 dots) -----
             if (mode == Mode.Genres) {
                 GlassDialog(onDismiss = { closeMenu() }) {
                     Text(
@@ -1225,7 +1200,12 @@ fun PlayerContent(player: Player) {
                 }
             }
 
-            // ----- Long press / ⋯ menu -----
+            // ----- Sound settings -----
+            if (mode == Mode.Sound) {
+                SoundDialog(onDismiss = { closeMenu() })
+            }
+
+            // ----- Track menu, about, playlist aur rename -----
             val menuTrack = target
             if (menuTrack != null && mode == Mode.Menu) {
                 GlassDialog(onDismiss = { closeMenu() }) {
