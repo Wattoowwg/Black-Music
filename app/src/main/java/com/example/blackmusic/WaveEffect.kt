@@ -62,51 +62,54 @@ private fun GraphicsLayerScope.applyBlurApi31(radius: Float) {
         .asComposeRenderEffect()
 }
 
-// Paani wala effect: list ke neeche aur upar ki taraf row dhundli, chhoti, blur wali
-// aur dheere dheere gayab hoti hai, aur scroll ki lehar bhi.
-fun Modifier.waterRow(listState: LazyListState, wave: WaveState, index: Int): Modifier =
-    graphicsLayer {
-        val layout = listState.layoutInfo
-        val info = layout.visibleItemsInfo.firstOrNull { it.index == index }
+// topLimit: screen ka upar wala edge (status bar).
+// bottomLimit: progress bar ka upar wala edge.
+// Row in edges ke qareeb dhundli, chhoti, blur wali aur dheere dheere gayab hoti hai.
+fun Modifier.waterRow(
+    listState: LazyListState,
+    wave: WaveState,
+    index: Int,
+    topLimit: Float,
+    bottomLimit: Float
+): Modifier = graphicsLayer {
+    val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
 
-        var a = 1f
-        var dy = 0f
-        var s = 1f
-        var blur = 0f
+    var a = 1f
+    var dy = 0f
+    var s = 1f
+    var blur = 0f
 
-        if (info != null) {
-            val top = info.offset.toFloat()
-            val bottom = (info.offset + info.size).toFloat()
-            val vStart = layout.viewportStartOffset.toFloat()
-            val vEnd = layout.viewportEndOffset.toFloat()
-            val band = 110f
+    if (info != null) {
+        val top = info.offset.toFloat()
+        val bottom = (info.offset + info.size).toFloat()
+        val band = 110f
 
-            val dBottom = vEnd - bottom
-            if (dBottom < band) {
-                val t = (dBottom / band).coerceIn(0f, 1f)
-                a *= t
-                dy += (1f - t) * 24f
-                s *= 0.9f + 0.1f * t
-                blur = maxOf(blur, (1f - t) * 14f)
-            }
-
-            val dTop = top - vStart
-            if (dTop < band) {
-                val t = (dTop / band).coerceIn(0f, 1f)
-                a *= t
-                dy -= (1f - t) * 24f
-                s *= 0.9f + 0.1f * t
-                blur = maxOf(blur, (1f - t) * 14f)
-            }
+        // Neeche: progress bar ki taraf
+        val dBottom = bottomLimit - bottom
+        if (dBottom < band) {
+            val t = (dBottom / band).coerceIn(0f, 1f)
+            a *= t
+            dy += (1f - t) * 24f
+            s *= 0.9f + 0.1f * t
+            blur = maxOf(blur, (1f - t) * 14f)
         }
 
-        val w = wave.amp
-        val wobble = if (w > 0.05f) sin(wave.phase + index * 0.8f) * w * 0.5f else 0f
-
-        translationX = wobble
-        translationY = dy
-        alpha = a.coerceIn(0f, 1f)
-        scaleX = s
-        scaleY = s
-        applyBlur(blur)
+        // Upar: status bar ki taraf
+        val dTop = top - topLimit
+        if (dTop < band) {
+            val t = (dTop / band).coerceIn(0f, 1f)
+            a *= t
+            dy -= (1f - t) * 24f
+            s *= 0.9f + 0.1f * t
+            blur = maxOf(blur, (1f - t) * 14f)
+        }
     }
+
+    val w = wave.amp
+    translationX = if (w > 0.05f) sin(wave.phase + index * 0.8f) * w * 0.5f else 0f
+    translationY = dy
+    alpha = a.coerceIn(0f, 1f)
+    scaleX = s
+    scaleY = s
+    applyBlur(blur)
+}
