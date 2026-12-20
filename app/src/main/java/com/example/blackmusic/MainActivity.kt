@@ -35,24 +35,27 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay30
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Replay30
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -385,7 +388,7 @@ fun scoreMap(tracks: List<Track>, genres: Map<String, String>, liked: Set<String
     }
 }
 
-// ---------- BACKGROUND, ALBUM, SLIDER, MINI PLAYER, ROW ----------
+// ---------- BACKGROUND, ALBUM, SLIDER, MINI PLAYER ----------
 
 // Poori screen ka blurred background (status bar aur bottom bar ke peeche tak)
 @Composable
@@ -516,7 +519,7 @@ fun PurpleSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = M
     }
 }
 
-// Neeche ka mini player: glass pill, shuffle, previous, bada purple play, next, repeat
+// Neeche ka mini player: shuffle, previous, bada purple play, next, repeat
 @Composable
 fun MiniPlayer(
     title: String,
@@ -672,6 +675,10 @@ fun PlayerContent(player: Player) {
     var playlists by remember { mutableStateOf(Store.playlists()) }
     var shuffle by remember { mutableStateOf(false) }
     var repeatOne by remember { mutableStateOf(false) }
+
+    // Library list ki scroll state aur us par wave ki state
+    val listState = rememberLazyListState()
+    val wave = rememberWaveState(listState)
 
     val speeds = remember { listOf(1f, 1.25f, 1.5f, 2f, 0.75f) }
     val speedLabels = remember { listOf("1x", "1.25x", "1.5x", "2x", "0.75x") }
@@ -1118,7 +1125,7 @@ fun PlayerContent(player: Player) {
                     }
                 }
             } else {
-                // ----- LIBRARY (screenshot wala layout) -----
+                // ----- LIBRARY -----
                 Backdrop(art = cur?.albumArt, sharp = false)
 
                 Column(Modifier.fillMaxSize()) {
@@ -1158,17 +1165,19 @@ fun PlayerContent(player: Player) {
                     }
 
                     LazyColumn(
-                        Modifier
+                        state = listState,
+                        modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
                     ) {
-                        items(listItems, key = { it.id }) { t ->
+                        itemsIndexed(listItems, key = { _, t -> t.id }) { index, t ->
                             val selected = t.id == currentId
                             Row(
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp)
+                                    .waterRow(listState, wave, index)
                                     .glass(26.dp)
                                     .combinedClickable(
                                         onClick = { playTrack(t) },
@@ -1215,7 +1224,6 @@ fun PlayerContent(player: Player) {
                         }
                     }
 
-                    // Neeche: progress bar aur mini player
                     val cc = cur
                     if (cc != null) {
                         Column(
