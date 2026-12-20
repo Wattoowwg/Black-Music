@@ -46,8 +46,10 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Replay30
@@ -475,7 +477,7 @@ fun AlbumArt(art: Uri, grayscale: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-// Progress bar: white, bubble thumb
+// Library ka progress bar: white, bubble thumb
 @Composable
 fun ProgressBar(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier) {
     val v = value.coerceIn(0f, 1f)
@@ -677,11 +679,9 @@ fun PlayerContent(player: Player) {
     var shuffle by remember { mutableStateOf(false) }
     var repeatOne by remember { mutableStateOf(false) }
 
-    // Library list ki scroll state aur wave ki state
     val listState = rememberLazyListState()
     val wave = rememberWaveState(listState)
 
-    // Progress bar ka upar wala edge (library ke neeche ki limit)
     var controlsTopPx by remember { mutableFloatStateOf(0f) }
     val bottomEdge = if (controlsTopPx > 0f) controlsTopPx else 100_000f
 
@@ -983,7 +983,7 @@ fun PlayerContent(player: Player) {
     CompositionLocalProvider(LocalLiquid provides liquid) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (isPlayerOpen && cur != null) {
-                // ----- FULL PLAYER -----
+                // ----- FULL PLAYER (screenshot jaisa) -----
                 Backdrop(art = cur.albumArt, sharp = true)
 
                 Column(
@@ -991,35 +991,50 @@ fun PlayerContent(player: Player) {
                         .fillMaxSize()
                         .statusBarsPadding()
                         .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                        .padding(horizontal = 22.dp, vertical = 10.dp)
                 ) {
-                    GlassIcon(Icons.Filled.KeyboardArrowDown, "Close player", size = 40.dp, iconSize = 22.dp) {
-                        showPlayer = false
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Black Music",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 22.sp
+                        )
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = "Options",
+                            tint = Color.White,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clickable { mode = Mode.Categories }
+                        )
                     }
 
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth(0.72f)
+                    Spacer(Modifier.weight(1f))
+
+                    if (!liquid) {
+                        AlbumArt(
+                            art = cur.albumArt,
+                            grayscale = true,
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .fillMaxWidth(0.7f)
                                 .aspectRatio(1f)
-                                .shadow(30.dp, RoundedCornerShape(24.dp))
-                        ) {
-                            AlbumArt(art = cur.albumArt, grayscale = !liquid, modifier = Modifier.fillMaxSize())
-                        }
+                        )
+                        Spacer(Modifier.height(16.dp))
                     }
 
                     LiquidPill(onClick = {
                         target = cur
                         mode = Mode.About
                     }) {
-                        Text("About", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("About", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     val isLiked = cur.id in liked
                     Row(
@@ -1031,7 +1046,7 @@ fun PlayerContent(player: Player) {
                             Text(
                                 titleOf(cur),
                                 color = Color.White,
-                                fontSize = 18.sp,
+                                fontSize = 26.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1039,56 +1054,91 @@ fun PlayerContent(player: Player) {
                             Text(
                                 artistOf(cur),
                                 color = Color.White.copy(alpha = 0.7f),
-                                fontSize = 13.sp,
+                                fontSize = 16.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        GlassIcon(
+                        GlassBubble(
+                            art = cur.albumArt,
                             icon = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                             description = if (isLiked) "Unlike" else "Like",
-                            size = 40.dp,
-                            iconSize = 22.dp,
+                            bubbleSize = 52.dp,
+                            iconSize = 26.dp,
                             tint = if (isLiked) Color(0xFFFF453A) else Color.White
                         ) { toggleLike(cur.id) }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(14.dp))
 
-                    ProgressBar(
+                    TubeProgressBar(
                         value = if (duration > 0) position / duration.toFloat() else 0f,
                         onChange = { player.seekTo((it * duration).toLong()) },
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(fmtTime(position), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
-                        Text("-" + fmtTime(duration - position), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                        Text(fmtTime(position), color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+                        Text(
+                            "-" + fmtTime(duration - position),
+                            color = Color.White.copy(alpha = 0.6f),
+                            fontSize = 13.sp
+                        )
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(18.dp))
 
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        GlassIcon(Icons.Filled.SkipPrevious, "Previous", size = 48.dp, iconSize = 24.dp) {
+                        GlassBubble(
+                            art = cur.albumArt,
+                            icon = Icons.Filled.Replay30,
+                            description = "Back 30 seconds",
+                            bubbleSize = 64.dp,
+                            iconSize = 30.dp
+                        ) {
+                            player.seekTo((player.currentPosition - 30_000L).coerceAtLeast(0L))
+                        }
+                        GlassBubble(
+                            art = cur.albumArt,
+                            icon = Icons.Filled.SkipPrevious,
+                            description = "Previous",
+                            bubbleSize = 64.dp,
+                            iconSize = 30.dp
+                        ) {
                             val p = nextFrom(-1)
                             if (p != null) playTrack(p)
                         }
-                        GlassIcon(Icons.Filled.Replay30, "Back 30 seconds", size = 48.dp, iconSize = 26.dp) {
-                            player.seekTo((player.currentPosition - 30_000L).coerceAtLeast(0L))
-                        }
-                        GlassPlayButton(playing = playing, size = 76.dp) {
+                        GlassBubble(
+                            art = cur.albumArt,
+                            icon = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            description = if (playing) "Pause" else "Play",
+                            bubbleSize = 96.dp,
+                            iconSize = 42.dp
+                        ) {
                             if (player.isPlaying) player.pause() else player.play()
                         }
-                        GlassIcon(Icons.Filled.Forward30, "Forward 30 seconds", size = 48.dp, iconSize = 26.dp) {
-                            player.seekTo(player.currentPosition + 30_000L)
-                        }
-                        GlassIcon(Icons.Filled.SkipNext, "Next", size = 48.dp, iconSize = 24.dp) {
+                        GlassBubble(
+                            art = cur.albumArt,
+                            icon = Icons.Filled.SkipNext,
+                            description = "Next",
+                            bubbleSize = 64.dp,
+                            iconSize = 30.dp
+                        ) {
                             val n = nextFrom(1)
                             if (n != null) playTrack(n)
                         }
+                        GlassBubble(
+                            art = cur.albumArt,
+                            icon = Icons.Filled.Forward30,
+                            description = "Forward 30 seconds",
+                            bubbleSize = 64.dp,
+                            iconSize = 30.dp
+                        ) {
+                            player.seekTo(player.currentPosition + 30_000L)
+                        }
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(18.dp))
 
                     Row(
                         Modifier.fillMaxWidth(),
@@ -1096,7 +1146,12 @@ fun PlayerContent(player: Player) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         LiquidPill(onClick = { cycleSpeed() }) {
-                            Text(speedLabels[speedIdx], color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                speedLabels[speedIdx],
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                         LiquidPill(active = smart, onClick = {
                             smart = !smart
@@ -1109,24 +1164,37 @@ fun PlayerContent(player: Player) {
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("Smart", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Smart", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        GlassIcon(Icons.Filled.Share, "Share", size = 40.dp, iconSize = 18.dp) { shareTrack(cur) }
-                        LiquidPill(onClick = {
-                            dark = !dark
-                            Store.saveDarkMode(dark)
-                        }) {
-                            Text(
-                                if (dark) "Liquid" else "Dark",
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                        GlassBubble(
+                            art = cur.albumArt,
+                            icon = Icons.Filled.Share,
+                            description = "Share",
+                            bubbleSize = 52.dp,
+                            iconSize = 22.dp
+                        ) { shareTrack(cur) }
+                        GlassBubble(
+                            art = cur.albumArt,
+                            icon = Icons.Filled.Cast,
+                            description = "Cast",
+                            bubbleSize = 52.dp,
+                            iconSize = 22.dp
+                        ) {
+                            Toast.makeText(context, "Cast is not available yet", Toast.LENGTH_SHORT).show()
+                        }
+                        GlassBubble(
+                            art = cur.albumArt,
+                            icon = Icons.Filled.MoreHoriz,
+                            description = "More",
+                            bubbleSize = 52.dp,
+                            iconSize = 22.dp
+                        ) {
+                            mode = Mode.Categories
                         }
                     }
                 }
             } else {
-                // ----- LIBRARY: list poori screen par, header aur controls uske upar -----
+                // ----- LIBRARY -----
                 Backdrop(art = cur?.albumArt, sharp = false)
 
                 LazyColumn(
@@ -1206,7 +1274,7 @@ fun PlayerContent(player: Player) {
                     }
                 }
 
-                // Upar ka header (status bar ke neeche)
+                // Upar ka header
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -1226,11 +1294,7 @@ fun PlayerContent(player: Player) {
                     }
                 }
 
-                if (permissionDenied || tracks.isEmpty()) {
-                    // kuch nahi, message list mein hai
-                }
-
-                // Neeche: progress bar aur mini player (ye list ki bottom limit hai)
+                // Neeche: progress bar aur mini player (list ki bottom limit)
                 Column(
                     Modifier
                         .align(Alignment.BottomCenter)
