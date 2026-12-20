@@ -11,11 +11,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
-import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
@@ -33,12 +34,10 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -47,6 +46,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay30
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -92,6 +93,10 @@ import kotlin.math.sin
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         Store.init(this)
         setContent {
             MaterialTheme(
@@ -371,9 +376,9 @@ fun scoreMap(tracks: List<Track>, genres: Map<String, String>, liked: Set<String
 
 // ---------- BACKGROUND AUR ALBUM ----------
 
-// Library: blurred album. Player: sharp album, neeche se dark gradient.
+// Library ka blurred background
 @Composable
-fun Backdrop(art: Uri?, sharp: Boolean) {
+fun Backdrop(art: Uri?) {
     val liquid = LocalLiquid.current
     val inf = rememberInfiniteTransition(label = "bg")
     val phase by inf.animateFloat(
@@ -394,8 +399,8 @@ fun Backdrop(art: Uri?, sharp: Boolean) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (sharp) Modifier else Modifier.blur(90.dp))
-                    .alpha(if (sharp) 0.9f else 0.55f)
+                    .blur(90.dp)
+                    .alpha(0.55f)
             )
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
@@ -419,15 +424,7 @@ fun Backdrop(art: Uri?, sharp: Boolean) {
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            if (sharp) {
-                                listOf(
-                                    Color.Black.copy(alpha = 0.05f),
-                                    Color.Black.copy(alpha = 0.45f),
-                                    Color.Black.copy(alpha = 0.95f)
-                                )
-                            } else {
-                                listOf(Color.Black.copy(alpha = 0.3f), Color.Black.copy(alpha = 0.7f))
-                            }
+                            listOf(Color.Black.copy(alpha = 0.3f), Color.Black.copy(alpha = 0.75f))
                         )
                     )
             )
@@ -435,7 +432,7 @@ fun Backdrop(art: Uri?, sharp: Boolean) {
     }
 }
 
-// Dark mode ke liye grayscale album card
+// Album poster. Dark mode mein grayscale.
 @Composable
 fun AlbumArt(art: Uri, grayscale: Boolean, modifier: Modifier = Modifier) {
     val cf: ColorFilter? =
@@ -467,31 +464,31 @@ fun FilterChips(
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             LiquidPill(active = selected == ListFilter.All, onClick = { onSelect(ListFilter.All) }) {
-                Text("All", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("All", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         if (likedCount > 0) {
             item {
                 LiquidPill(active = selected == ListFilter.Liked, onClick = { onSelect(ListFilter.Liked) }) {
-                    Text("Liked ($likedCount)", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Liked ($likedCount)", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
         if (hiddenCount > 0) {
             item {
                 LiquidPill(active = selected == ListFilter.Hidden, onClick = { onSelect(ListFilter.Hidden) }) {
-                    Text("Hidden ($hiddenCount)", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Hidden ($hiddenCount)", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
         items(genres) { g ->
             LiquidPill(active = selected == ListFilter.Genre(g), onClick = { onSelect(ListFilter.Genre(g)) }) {
-                Text(g, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(g, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
         items(playlists) { p ->
             LiquidPill(active = selected == ListFilter.Playlist(p), onClick = { onSelect(ListFilter.Playlist(p)) }) {
-                Text(p, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(p, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
     }
@@ -842,53 +839,60 @@ fun PlayerContent(player: Player) {
 
     val liquid = !dark
     val isPlayerOpen = showPlayer && cur != null
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     CompositionLocalProvider(LocalLiquid provides liquid) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (isPlayerOpen && cur != null) {
                 // ----- FULL PLAYER -----
-                Backdrop(art = cur.albumArt, sharp = true)
-                Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        GlassIcon(Icons.Filled.KeyboardArrowDown, "Close player") { showPlayer = false }
-                        LiquidPill(onClick = {
-                            dark = !dark
-                            Store.saveDarkMode(dark)
-                        }) {
-                            Text(
-                                if (dark) "Liquid" else "Dark",
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                ) {
+                    GlassIcon(Icons.Filled.KeyboardArrowDown, "Close player", size = 40.dp, iconSize = 22.dp) {
+                        showPlayer = false
                     }
 
-                    if (!liquid) {
-                        Spacer(Modifier.height(16.dp))
+                    // Poster: progress bar ke upar. Iska shadow neeche controls tak jata hai.
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AsyncImage(
+                            model = cur.albumArt,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth(0.9f)
+                                .aspectRatio(1f)
+                                .offset(y = 30.dp)
+                                .alpha(0.55f)
+                                .blur(60.dp)
+                        )
                         AlbumArt(
                             art = cur.albumArt,
-                            grayscale = true,
+                            grayscale = dark,
                             modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .fillMaxWidth(0.78f)
+                                .fillMaxWidth(0.66f)
                                 .aspectRatio(1f)
                         )
                     }
 
-                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.height(10.dp))
 
                     LiquidPill(onClick = {
                         target = cur
                         mode = Mode.About
                     }) {
-                        Text("About", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("About", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
 
                     val isLiked = cur.id in liked
                     Row(
@@ -900,7 +904,7 @@ fun PlayerContent(player: Player) {
                             Text(
                                 titleOf(cur),
                                 color = Color.White,
-                                fontSize = 24.sp,
+                                fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -908,7 +912,7 @@ fun PlayerContent(player: Player) {
                             Text(
                                 artistOf(cur),
                                 color = Color.White.copy(alpha = 0.7f),
-                                fontSize = 16.sp,
+                                fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -916,11 +920,12 @@ fun PlayerContent(player: Player) {
                         GlassIcon(
                             icon = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                             description = if (isLiked) "Unlike" else "Like",
-                            size = 46.dp,
+                            size = 40.dp,
+                            iconSize = 22.dp,
                             tint = if (isLiked) Color(0xFFFF453A) else Color.White
                         ) { toggleLike(cur.id) }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
 
                     LiquidSlider(
                         value = if (duration > 0) position / duration.toFloat() else 0f,
@@ -928,39 +933,49 @@ fun PlayerContent(player: Player) {
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(fmtTime(position), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                        Text(fmtTime(position), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
                         Text(
                             "-" + fmtTime(duration - position),
                             color = Color.White.copy(alpha = 0.6f),
-                            fontSize = 12.sp
+                            fontSize = 11.sp
                         )
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(12.dp))
 
+                    // Controls: previous, 30 peeche, play, 30 aage, next
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        GlassIcon(Icons.Filled.Replay30, "Back 30 seconds", size = 58.dp, iconSize = 32.dp) {
+                        GlassIcon(Icons.Filled.SkipPrevious, "Previous", size = 48.dp, iconSize = 24.dp) {
+                            val p = nextFrom(-1)
+                            if (p != null) playTrack(p)
+                        }
+                        GlassIcon(Icons.Filled.Replay30, "Back 30 seconds", size = 48.dp, iconSize = 26.dp) {
                             player.seekTo((player.currentPosition - 30_000L).coerceAtLeast(0L))
                         }
-                        GlassPlayButton(playing = playing) {
+                        GlassPlayButton(playing = playing, size = 72.dp) {
                             if (player.isPlaying) player.pause() else player.play()
                         }
-                        GlassIcon(Icons.Filled.Forward30, "Forward 30 seconds", size = 58.dp, iconSize = 32.dp) {
+                        GlassIcon(Icons.Filled.Forward30, "Forward 30 seconds", size = 48.dp, iconSize = 26.dp) {
                             player.seekTo(player.currentPosition + 30_000L)
                         }
+                        GlassIcon(Icons.Filled.SkipNext, "Next", size = 48.dp, iconSize = 24.dp) {
+                            val n = nextFrom(1)
+                            if (n != null) playTrack(n)
+                        }
                     }
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(14.dp))
 
+                    // Neeche ke options: Cast ki jagah Dark/Liquid
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         LiquidPill(onClick = { cycleSpeed() }) {
-                            Text(speedLabels[speedIdx], color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(speedLabels[speedIdx], color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                         LiquidPill(active = smart, onClick = {
                             smart = !smart
@@ -970,20 +985,28 @@ fun PlayerContent(player: Player) {
                                 Icons.Filled.AutoAwesome,
                                 contentDescription = "Smart",
                                 tint = Color.White,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Smart", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Smart", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        GlassIcon(Icons.Filled.Share, "Share", size = 44.dp, iconSize = 20.dp) { shareTrack(cur) }
-                        GlassIcon(Icons.Filled.Cast, "Cast", size = 44.dp, iconSize = 20.dp) {
-                            Toast.makeText(context, "Cast is not available yet", Toast.LENGTH_SHORT).show()
+                        GlassIcon(Icons.Filled.Share, "Share", size = 40.dp, iconSize = 18.dp) { shareTrack(cur) }
+                        LiquidPill(onClick = {
+                            dark = !dark
+                            Store.saveDarkMode(dark)
+                        }) {
+                            Text(
+                                if (dark) "Liquid" else "Dark",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
-                        GlassIcon(Icons.Filled.MoreHoriz, "More", size = 44.dp, iconSize = 20.dp) {
+                        GlassIcon(Icons.Filled.MoreHoriz, "More", size = 40.dp, iconSize = 18.dp) {
                             mode = Mode.Genres
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(10.dp))
 
                     FilterChips(
                         selected = filter,
@@ -995,72 +1018,61 @@ fun PlayerContent(player: Player) {
                     )
                 }
             } else {
-                // ----- LIBRARY + TABS -----
-                Backdrop(art = cur?.albumArt, sharp = false)
-                Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Black Music", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        LiquidPill(onClick = {
-                            dark = !dark
-                            Store.saveDarkMode(dark)
-                        }) {
-                            Text(
-                                if (dark) "Liquid" else "Dark",
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
+                // ----- LIBRARY: poori screen, scroll gaane bottom bar ke peeche jaate hain -----
+                Backdrop(art = cur?.albumArt)
+
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = statusTop + 76.dp,
+                        bottom = navBottom + 160.dp
+                    )
+                ) {
+                    when (tab) {
+                        0 -> item {
+                            FilterChips(
+                                selected = filter,
+                                likedCount = liked.size,
+                                hiddenCount = hiddenIds.size,
+                                genres = genreNames,
+                                playlists = playlistNames,
+                                onSelect = { filter = it }
                             )
+                            Spacer(Modifier.height(8.dp))
                         }
-                    }
-                    Spacer(Modifier.height(14.dp))
-
-                    if (tab == 0) {
-                        FilterChips(
-                            selected = filter,
-                            likedCount = liked.size,
-                            hiddenCount = hiddenIds.size,
-                            genres = genreNames,
-                            playlists = playlistNames,
-                            onSelect = { filter = it }
-                        )
-                        Spacer(Modifier.height(10.dp))
-                    }
-                    if (tab == 3) {
-                        LiquidPill(onClick = {
-                            smart = true
-                            Store.saveSmart(true)
-                            listItems.firstOrNull()?.let { playTrack(it) }
-                        }) {
-                            Text("Start radio", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        3 -> item {
+                            LiquidPill(onClick = {
+                                smart = true
+                                Store.saveSmart(true)
+                                listItems.firstOrNull()?.let { playTrack(it) }
+                            }) {
+                                Text("Start radio", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            Spacer(Modifier.height(8.dp))
                         }
-                        Spacer(Modifier.height(10.dp))
-                    }
-                    if (tab == 4) {
-                        TextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            singleLine = true,
-                            placeholder = { Text("Search songs") },
-                            colors = fieldColors,
-                            modifier = Modifier.fillMaxWidth().glass(20.dp)
-                        )
-                        Spacer(Modifier.height(10.dp))
-                    }
-                    if (permissionDenied) {
-                        Text("Allow storage permission to see your songs", color = Color.White.copy(alpha = 0.7f))
-                    } else if (tracks.isEmpty()) {
-                        Text("No songs found", color = Color.White.copy(alpha = 0.7f))
+                        4 -> item {
+                            TextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                placeholder = { Text("Search songs") },
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth().glass(20.dp)
+                            )
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        else -> {}
                     }
 
-                    LazyColumn(Modifier.weight(1f)) {
-                        if (tab == 2) {
-                            items(tiles.chunked(2)) { row ->
+                    if (tab == 2) {
+                        tiles.chunked(2).forEach { row ->
+                            item {
                                 Row(
-                                    Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 5.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     row.forEach { (label, f) ->
@@ -1072,80 +1084,130 @@ fun PlayerContent(player: Player) {
                                     if (row.size == 1) Spacer(Modifier.weight(1f))
                                 }
                             }
-                        } else {
-                            items(listItems, key = { it.id }) { t ->
-                                val selected = t.id == currentId
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp)
-                                        .glass(18.dp)
-                                        .combinedClickable(
-                                            onClick = { playTrack(t) },
-                                            onLongClick = {
-                                                target = t
-                                                mode = Mode.Menu
-                                            }
-                                        )
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    AsyncImage(
-                                        model = t.albumArt,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(Color.DarkGray)
+                        }
+                    } else {
+                        if (permissionDenied) {
+                            item {
+                                Text(
+                                    "Allow storage permission to see your songs",
+                                    color = Color.White.copy(alpha = 0.7f),
+                                    fontSize = 13.sp
+                                )
+                            }
+                        } else if (tracks.isEmpty()) {
+                            item {
+                                Text("No songs found", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+                            }
+                        }
+
+                        items(listItems, key = { it.id }) { t ->
+                            val selected = t.id == currentId
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 3.dp)
+                                    .glass(16.dp)
+                                    .combinedClickable(
+                                        onClick = { playTrack(t) },
+                                        onLongClick = {
+                                            target = t
+                                            mode = Mode.Menu
+                                        }
                                     )
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            titleOf(t),
-                                            color = if (selected) Color.White else Color.White.copy(alpha = 0.9f),
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            artistOf(t),
-                                            color = Color.White.copy(alpha = 0.6f),
-                                            fontSize = 13.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    GlassIcon(Icons.Filled.MoreHoriz, "Options", size = 36.dp, iconSize = 18.dp) {
-                                        target = t
-                                        mode = Mode.Menu
-                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AsyncImage(
+                                    model = t.albumArt,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.DarkGray)
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        titleOf(t),
+                                        color = if (selected) Color.White else Color.White.copy(alpha = 0.9f),
+                                        fontSize = 15.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        artistOf(t),
+                                        color = Color.White.copy(alpha = 0.6f),
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                GlassIcon(Icons.Filled.MoreHoriz, "Options", size = 32.dp, iconSize = 16.dp) {
+                                    target = t
+                                    mode = Mode.Menu
                                 }
                             }
                         }
                     }
+                }
 
+                // Upar ka header (status bar ke neeche tak background)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Black Music", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    LiquidPill(onClick = {
+                        dark = !dark
+                        Store.saveDarkMode(dark)
+                    }) {
+                        Text(
+                            if (dark) "Liquid" else "Dark",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                // Neeche: mini player aur bottom bar
+                Column(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
                     if (cur != null) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 10.dp)
-                                .glass(26.dp)
+                                .padding(bottom = 6.dp)
+                                .glass(24.dp)
                                 .clickable { showPlayer = true }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             AsyncImage(
                                 model = cur.albumArt,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
                             )
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     titleOf(cur),
                                     color = Color.White,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -1153,7 +1215,7 @@ fun PlayerContent(player: Player) {
                                 Text(
                                     artistOf(cur),
                                     color = Color.White.copy(alpha = 0.6f),
-                                    fontSize = 13.sp,
+                                    fontSize = 12.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1161,14 +1223,13 @@ fun PlayerContent(player: Player) {
                             GlassIcon(
                                 icon = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                 description = "Play or pause",
-                                size = 42.dp,
-                                iconSize = 22.dp
+                                size = 36.dp,
+                                iconSize = 18.dp
                             ) {
                                 if (player.isPlaying) player.pause() else player.play()
                             }
                         }
                     }
-
                     LiquidNav(selected = tab) { tab = it }
                 }
             }
@@ -1180,7 +1241,7 @@ fun PlayerContent(player: Player) {
                         "Choose a category",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
+                        fontSize = 17.sp,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
                     )
                     tiles.chunked(3).forEach { row ->
@@ -1209,7 +1270,7 @@ fun PlayerContent(player: Player) {
                         titleOf(menuTrack),
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
+                        fontSize = 16.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
@@ -1241,27 +1302,31 @@ fun PlayerContent(player: Player) {
                         titleOf(menuTrack),
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
+                        fontSize = 16.sp,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
                     )
                     Text(
                         "Genre: ${genres[menuTrack.id] ?: "Unknown"}",
                         color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 14.sp,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
                     )
                     Text(
                         "Full plays: ${st.first}",
                         color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 14.sp,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
                     )
                     Text(
                         "Skipped: ${st.second}",
                         color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 14.sp,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
                     )
                     Text(
                         if (menuTrack.id in liked) "You liked this song" else "Not in your liked songs",
                         color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 14.sp,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
                     )
                     MenuRow("Close", color = Color(0xFF64D2FF)) { closeMenu() }
@@ -1295,7 +1360,7 @@ fun PlayerContent(player: Player) {
                         "New playlist",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
+                        fontSize = 16.sp,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
                     )
                     TextField(
@@ -1320,7 +1385,7 @@ fun PlayerContent(player: Player) {
                         "Rename",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
+                        fontSize = 16.sp,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
                     )
                     TextField(
