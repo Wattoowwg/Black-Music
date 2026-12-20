@@ -3,11 +3,14 @@ package com.example.blackmusic
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.GraphicsLayerScope
@@ -35,7 +38,6 @@ fun rememberWaveState(listState: LazyListState): WaveState {
             val pos = listState.firstVisibleItemIndex * itemH + listState.firstVisibleItemScrollOffset
             if (!lastPos.isNaN()) {
                 val d = pos - lastPos
-                // Scroll rukne par speed dheere dheere 0 ho jati hai
                 wave.speed = wave.speed * 0.85f + d * 0.15f
                 wave.phase += wave.speed * 0.02f
             }
@@ -46,17 +48,22 @@ fun rememberWaveState(listState: LazyListState): WaveState {
     return wave
 }
 
-// Android 12+ par blur lagta hai, purane phones par kuch nahi
+// Blur sirf Android 12 (API 31) aur usse upar chalta hai
 private fun GraphicsLayerScope.applyBlur(radius: Float) {
     if (Build.VERSION.SDK_INT >= 31 && radius > 0.5f) {
-        renderEffect = RenderEffect
-            .createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
-            .asComposeRenderEffect()
+        applyBlurApi31(radius)
     }
 }
 
-// Paani wala effect: list ke neeche (progress bar) aur upar (status bar) ki taraf
-// row dhundli, chhoti, blur wali aur dheere dheere gayab hoti hai, aur scroll ki lehar bhi.
+@RequiresApi(31)
+private fun GraphicsLayerScope.applyBlurApi31(radius: Float) {
+    renderEffect = RenderEffect
+        .createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
+        .asComposeRenderEffect()
+}
+
+// Paani wala effect: list ke neeche aur upar ki taraf row dhundli, chhoti, blur wali
+// aur dheere dheere gayab hoti hai, aur scroll ki lehar bhi.
 fun Modifier.waterRow(listState: LazyListState, wave: WaveState, index: Int): Modifier =
     graphicsLayer {
         val layout = listState.layoutInfo
@@ -74,7 +81,6 @@ fun Modifier.waterRow(listState: LazyListState, wave: WaveState, index: Int): Mo
             val vEnd = layout.viewportEndOffset.toFloat()
             val band = 110f
 
-            // Neeche wali edge: row progress bar ke neeche paani mein jaati hai
             val dBottom = vEnd - bottom
             if (dBottom < band) {
                 val t = (dBottom / band).coerceIn(0f, 1f)
@@ -84,7 +90,6 @@ fun Modifier.waterRow(listState: LazyListState, wave: WaveState, index: Int): Mo
                 blur = maxOf(blur, (1f - t) * 14f)
             }
 
-            // Upar wali edge: row status bar ki taraf paani mein dubti hai
             val dTop = top - vStart
             if (dTop < band) {
                 val t = (dTop / band).coerceIn(0f, 1f)
@@ -95,7 +100,6 @@ fun Modifier.waterRow(listState: LazyListState, wave: WaveState, index: Int): Mo
             }
         }
 
-        // Scroll ki speed wali lehar
         val w = wave.amp
         val wobble = if (w > 0.05f) sin(wave.phase + index * 0.8f) * w * 0.5f else 0f
 
