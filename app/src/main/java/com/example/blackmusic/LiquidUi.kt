@@ -12,14 +12,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,7 +47,6 @@ val tilePalette = listOf(
     Color(0xFF00C853), Color(0xFF607D8B), Color(0xFFFF6E40)
 )
 
-// Glass surface: liquid mode mein halki chamak, upar highlight aur roshan border
 @Composable
 fun Modifier.glass(radius: Dp): Modifier {
     val shape = RoundedCornerShape(radius)
@@ -96,7 +94,7 @@ fun LiquidPill(active: Boolean = false, onClick: () -> Unit, content: @Composabl
             .glass(50.dp)
             .then(if (active) Modifier.background(tint) else Modifier)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content
     )
@@ -123,11 +121,11 @@ fun GlassIcon(
 }
 
 @Composable
-fun GlassPlayButton(playing: Boolean, onClick: () -> Unit) {
+fun GlassPlayButton(playing: Boolean, size: Dp = 72.dp, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(92.dp)
-            .glass(46.dp)
+            .size(size)
+            .glass(size / 2f)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -135,51 +133,51 @@ fun GlassPlayButton(playing: Boolean, onClick: () -> Unit) {
             imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
             contentDescription = if (playing) "Pause" else "Play",
             tint = Color.White,
-            modifier = Modifier.size(44.dp)
+            modifier = Modifier.size(size * 0.5f)
         )
     }
 }
 
-// Apna slider: tap aur drag dono se seek hota hai
+// Progress bar: white hi rahega. Tap aur drag dono se seek hota hai.
 @Composable
 fun LiquidSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier) {
     val v = value.coerceIn(0f, 1f)
+    val latestOnChange = rememberUpdatedState(onChange)
     Canvas(
         modifier
             .fillMaxWidth()
-            .height(28.dp)
+            .height(24.dp)
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { o -> onChange((o.x / size.width).coerceIn(0f, 1f)) }
+                    onTap = { o -> latestOnChange.value((o.x / size.width).coerceIn(0f, 1f)) }
                 )
             }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onHorizontalDrag = { change, _ ->
-                        onChange((change.position.x / size.width).coerceIn(0f, 1f))
+                        latestOnChange.value((change.position.x / size.width).coerceIn(0f, 1f))
                     }
                 )
             }
     ) {
         val cy = size.height / 2f
-        val trackH = 10.dp.toPx()
-        val topLeft = Offset(0f, cy - trackH / 2f)
+        val trackH = 8.dp.toPx()
         val radius = CornerRadius(trackH / 2f, trackH / 2f)
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.18f),
-            topLeft = topLeft,
+            color = Color.White.copy(alpha = 0.2f),
+            topLeft = Offset(0f, cy - trackH / 2f),
             size = Size(size.width, trackH),
             cornerRadius = radius
         )
         drawRoundRect(
-            brush = Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White)),
-            topLeft = topLeft,
+            color = Color.White,
+            topLeft = Offset(0f, cy - trackH / 2f),
             size = Size(size.width * v, trackH),
             cornerRadius = radius
         )
         drawCircle(
             color = Color.White,
-            radius = 11.dp.toPx(),
+            radius = 7.dp.toPx(),
             center = Offset(size.width * v, cy)
         )
     }
@@ -199,29 +197,28 @@ fun LiquidNav(selected: Int, onSelect: (Int) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .glass(34.dp)
-            .padding(6.dp),
+            .glass(30.dp)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         labels.forEachIndexed { i, label ->
             val on = i == selected
+            val bg = when {
+                !on -> Color.Transparent
+                liquid -> Color(0xFF8B6CFF).copy(alpha = 0.7f)
+                else -> Color.White.copy(alpha = 0.2f)
+            }
             Column(
                 Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(
-                        when {
-                            !on -> Color.Transparent
-                            liquid -> Color(0xFF8B6CFF).copy(alpha = 0.7f)
-                            else -> Color.White.copy(alpha = 0.2f)
-                        }
-                    )
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(bg)
                     .clickable { onSelect(i) }
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(icons[i], contentDescription = label, tint = Color.White, modifier = Modifier.size(22.dp))
-                Text(label, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(icons[i], contentDescription = label, tint = Color.White, modifier = Modifier.size(20.dp))
+                Text(label, color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -232,7 +229,7 @@ fun FilterTile(label: String, modifier: Modifier, onClick: () -> Unit) {
     val base = tilePalette[(label.hashCode() and 0x7fffffff) % tilePalette.size]
     Box(
         modifier
-            .height(96.dp)
+            .height(84.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.linearGradient(listOf(base, base.copy(alpha = 0.45f))))
             .clickable(onClick = onClick)
@@ -243,7 +240,7 @@ fun FilterTile(label: String, modifier: Modifier, onClick: () -> Unit) {
             label,
             color = Color.White,
             fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
+            fontSize = 14.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
@@ -255,11 +252,11 @@ fun MenuRow(text: String, color: Color = Color.White, onClick: () -> Unit) {
     Text(
         text = text,
         color = color,
-        fontSize = 17.sp,
+        fontSize = 16.sp,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 22.dp, vertical = 16.dp)
+            .padding(horizontal = 22.dp, vertical = 14.dp)
     )
 }
 
