@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -35,8 +36,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -80,6 +79,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -388,9 +389,9 @@ fun scoreMap(tracks: List<Track>, genres: Map<String, String>, liked: Set<String
     }
 }
 
-// ---------- BACKGROUND, ALBUM, SLIDER, MINI PLAYER ----------
+// ---------- BACKGROUND, ALBUM, PROGRESS, MINI PLAYER ----------
 
-// Poori screen ka blurred background (status bar aur bottom bar ke peeche tak)
+// Poori screen ka blurred background
 @Composable
 fun Backdrop(art: Uri?, sharp: Boolean) {
     val liquid = LocalLiquid.current
@@ -474,9 +475,9 @@ fun AlbumArt(art: Uri, grayscale: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-// Purple progress bar, white bubble thumb
+// Progress bar: white, bubble thumb
 @Composable
-fun PurpleSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier) {
+fun ProgressBar(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier) {
     val v = value.coerceIn(0f, 1f)
     val latest = rememberUpdatedState(onChange)
     Canvas(
@@ -506,7 +507,7 @@ fun PurpleSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = M
             cornerRadius = radius
         )
         drawRoundRect(
-            brush = Brush.horizontalGradient(listOf(PurpleStart, PurpleEnd)),
+            color = Color.White,
             topLeft = Offset(0f, cy - trackH / 2f),
             size = Size(size.width * v, trackH),
             cornerRadius = radius
@@ -676,9 +677,13 @@ fun PlayerContent(player: Player) {
     var shuffle by remember { mutableStateOf(false) }
     var repeatOne by remember { mutableStateOf(false) }
 
-    // Library list ki scroll state aur us par wave ki state
+    // Library list ki scroll state aur wave ki state
     val listState = rememberLazyListState()
     val wave = rememberWaveState(listState)
+
+    // Progress bar ka upar wala edge (library ke neeche ki limit)
+    var controlsTopPx by remember { mutableFloatStateOf(0f) }
+    val bottomEdge = if (controlsTopPx > 0f) controlsTopPx else 100_000f
 
     val speeds = remember { listOf(1f, 1.25f, 1.5f, 2f, 0.75f) }
     val speedLabels = remember { listOf("1x", "1.25x", "1.5x", "2x", "0.75x") }
@@ -689,7 +694,6 @@ fun PlayerContent(player: Player) {
     val names = remember { mutableStateMapOf<String, Pair<String, String>>() }
 
     var showPlayer by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf<ListFilter>(ListFilter.All) }
     var currentId by remember { mutableStateOf<String?>(null) }
     var position by remember { mutableLongStateOf(0L) }
@@ -794,12 +798,7 @@ fun PlayerContent(player: Player) {
     }
     val playlistNames = playlists.keys.sorted()
     val cur = tracks.find { it.id == currentId }
-
-    val listItems: List<Track> = shown.filter {
-        query.isBlank() ||
-            titleOf(it).contains(query, ignoreCase = true) ||
-            artistOf(it).contains(query, ignoreCase = true)
-    }
+    val listItems: List<Track> = shown
 
     val tiles: List<Pair<String, ListFilter>> = buildList<Pair<String, ListFilter>> {
         add("All" to ListFilter.All)
@@ -978,6 +977,8 @@ fun PlayerContent(player: Player) {
 
     val liquid = !dark
     val isPlayerOpen = showPlayer && cur != null
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     CompositionLocalProvider(LocalLiquid provides liquid) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -1053,7 +1054,7 @@ fun PlayerContent(player: Player) {
                     }
                     Spacer(Modifier.height(8.dp))
 
-                    PurpleSlider(
+                    ProgressBar(
                         value = if (duration > 0) position / duration.toFloat() else 0f,
                         onChange = { player.seekTo((it * duration).toLong()) },
                         modifier = Modifier.fillMaxWidth()
@@ -1125,155 +1126,160 @@ fun PlayerContent(player: Player) {
                     }
                 }
             } else {
-                // ----- LIBRARY -----
+                // ----- LIBRARY: list poori screen par, header aur controls uske upar -----
                 Backdrop(art = cur?.albumArt, sharp = false)
 
-                Column(Modifier.fillMaxSize()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Black Music",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 28.sp
-                        )
-                        GlassIcon(Icons.Filled.MoreHoriz, "Categories", size = 40.dp, iconSize = 20.dp) {
-                            mode = Mode.Categories
-                        }
-                    }
-
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = statusTop + 96.dp,
+                        bottom = navBottom + 230.dp
+                    )
+                ) {
                     if (permissionDenied) {
-                        Text(
-                            "Allow storage permission to see your songs",
-                            color = Color.White.copy(alpha = 0.7f),
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(horizontal = 20.dp)
-                        )
+                        item {
+                            Text(
+                                "Allow storage permission to see your songs",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp
+                            )
+                        }
                     } else if (tracks.isEmpty()) {
-                        Text(
-                            "No songs found",
-                            color = Color.White.copy(alpha = 0.7f),
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(horizontal = 20.dp)
-                        )
-                    }
-
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
-                    ) {
-                        itemsIndexed(listItems, key = { _, t -> t.id }) { index, t ->
-                            val selected = t.id == currentId
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
-                                    .waterRow(listState, wave, index)
-                                    .glass(26.dp)
-                                    .combinedClickable(
-                                        onClick = { playTrack(t) },
-                                        onLongClick = {
-                                            target = t
-                                            mode = Mode.Menu
-                                        }
-                                    )
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                AsyncImage(
-                                    model = t.albumArt,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Color.DarkGray)
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        titleOf(t),
-                                        color = Color.White,
-                                        fontSize = 17.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        artistOf(t),
-                                        color = Color.White.copy(alpha = 0.6f),
-                                        fontSize = 13.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                GlassIcon(Icons.Filled.MoreHoriz, "Options", size = 38.dp, iconSize = 18.dp) {
-                                    target = t
-                                    mode = Mode.Menu
-                                }
-                            }
+                        item {
+                            Text("No songs found", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
                         }
                     }
 
-                    val cc = cur
-                    if (cc != null) {
-                        Column(
+                    itemsIndexed(listItems, key = { _, t -> t.id }) { index, t ->
+                        val selected = t.id == currentId
+                        Row(
                             Modifier
                                 .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(start = 20.dp, end = 20.dp, bottom = 12.dp, top = 6.dp)
+                                .padding(vertical = 4.dp)
+                                .waterRow(listState, wave, index, 0f, bottomEdge)
+                                .glass(26.dp)
+                                .combinedClickable(
+                                    onClick = { playTrack(t) },
+                                    onLongClick = {
+                                        target = t
+                                        mode = Mode.Menu
+                                    }
+                                )
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            PurpleSlider(
-                                value = if (duration > 0) position / duration.toFloat() else 0f,
-                                onChange = { player.seekTo((it * duration).toLong()) },
-                                modifier = Modifier.fillMaxWidth()
+                            AsyncImage(
+                                model = t.albumArt,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.DarkGray)
                             )
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(fmtTime(position), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
                                 Text(
-                                    "-" + fmtTime(duration - position),
+                                    titleOf(t),
+                                    color = Color.White,
+                                    fontSize = 17.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    artistOf(t),
                                     color = Color.White.copy(alpha = 0.6f),
-                                    fontSize = 12.sp
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Spacer(Modifier.height(8.dp))
-                            MiniPlayer(
-                                title = titleOf(cc),
-                                artist = artistOf(cc),
-                                art = cc.albumArt,
-                                playing = playing,
-                                shuffle = shuffle,
-                                repeatOne = repeatOne,
-                                onOpen = { showPlayer = true },
-                                onShuffle = { shuffle = !shuffle },
-                                onPrev = {
-                                    val p = nextFrom(-1)
-                                    if (p != null) playTrack(p)
-                                },
-                                onPlayPause = {
-                                    if (player.isPlaying) player.pause() else player.play()
-                                },
-                                onNext = {
-                                    val n = nextFrom(1)
-                                    if (n != null) playTrack(n)
-                                },
-                                onRepeat = {
-                                    repeatOne = !repeatOne
-                                    player.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-                                }
+                            GlassIcon(Icons.Filled.MoreHoriz, "Options", size = 38.dp, iconSize = 18.dp) {
+                                target = t
+                                mode = Mode.Menu
+                            }
+                        }
+                    }
+                }
+
+                // Upar ka header (status bar ke neeche)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Black Music",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 28.sp
+                    )
+                    GlassIcon(Icons.Filled.MoreHoriz, "Categories", size = 40.dp, iconSize = 20.dp) {
+                        mode = Mode.Categories
+                    }
+                }
+
+                if (permissionDenied || tracks.isEmpty()) {
+                    // kuch nahi, message list mein hai
+                }
+
+                // Neeche: progress bar aur mini player (ye list ki bottom limit hai)
+                Column(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .onGloballyPositioned { controlsTopPx = it.positionInRoot().y }
+                        .navigationBarsPadding()
+                        .padding(start = 20.dp, end = 20.dp, bottom = 12.dp, top = 6.dp)
+                ) {
+                    val cc = cur
+                    if (cc != null) {
+                        ProgressBar(
+                            value = if (duration > 0) position / duration.toFloat() else 0f,
+                            onChange = { player.seekTo((it * duration).toLong()) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(fmtTime(position), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                            Text(
+                                "-" + fmtTime(duration - position),
+                                color = Color.White.copy(alpha = 0.6f),
+                                fontSize = 12.sp
                             )
                         }
-                    } else {
-                        Spacer(Modifier.navigationBarsPadding().height(12.dp))
+                        Spacer(Modifier.height(8.dp))
+                        MiniPlayer(
+                            title = titleOf(cc),
+                            artist = artistOf(cc),
+                            art = cc.albumArt,
+                            playing = playing,
+                            shuffle = shuffle,
+                            repeatOne = repeatOne,
+                            onOpen = { showPlayer = true },
+                            onShuffle = { shuffle = !shuffle },
+                            onPrev = {
+                                val p = nextFrom(-1)
+                                if (p != null) playTrack(p)
+                            },
+                            onPlayPause = {
+                                if (player.isPlaying) player.pause() else player.play()
+                            },
+                            onNext = {
+                                val n = nextFrom(1)
+                                if (n != null) playTrack(n)
+                            },
+                            onRepeat = {
+                                repeatOne = !repeatOne
+                                player.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                            }
+                        )
                     }
                 }
             }
