@@ -20,19 +20,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -41,21 +32,31 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.DrawerValue
@@ -67,8 +68,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.*
@@ -80,6 +79,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -426,7 +426,7 @@ fun UiDialogRow(text: String, color: Color = Color.White, onClick: () -> Unit) {
 fun DrawerItem(
     label: String,
     selected: Boolean,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     iconTint: Color,
     onClick: () -> Unit
 ) {
@@ -471,7 +471,6 @@ fun PlayerScreen() {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PlayerContent(player: Player) {
     val context = LocalContext.current
@@ -500,7 +499,6 @@ fun PlayerContent(player: Player) {
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    var drawerMessage by remember { mutableStateOf<String?>(null) }
 
     val deleteLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -731,22 +729,27 @@ fun PlayerContent(player: Player) {
             ) {
                 Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
                     Spacer(Modifier.height(16.dp))
-                    DrawerItem("Artists", false, Icons.Filled.Person, Color(0xFFB9B3D6)) {
+                    DrawerItem("Artists", false, Icons.Filled.Person, UiIcon) {
                         pickFromDrawer("Artists")
                     }
-                    DrawerItem("Albums", false, Icons.Filled.Album, Color(0xFFB9B3D6)) {
+                    DrawerItem("Albums", false, Icons.Filled.Album, UiIcon) {
                         pickFromDrawer("Albums")
                     }
-                    DrawerItem("Songs", filter == ListFilter.All && !showPlayer, Icons.Filled.MusicNote, UiPurpleBright) {
+                    DrawerItem(
+                        "Songs",
+                        filter == ListFilter.All,
+                        Icons.Filled.MusicNote,
+                        UiPurpleBright
+                    ) {
                         pickFromDrawer("Songs")
                     }
-                    DrawerItem("Folder", false, Icons.Filled.Folder, Color(0xFFB9B3D6)) {
+                    DrawerItem("Folder", false, Icons.Filled.Folder, UiIcon) {
                         pickFromDrawer("Folder")
                     }
-                    DrawerItem("Playlists", false, Icons.Filled.QueueMusic, Color(0xFFB9B3D6)) {
+                    DrawerItem("Playlists", false, Icons.Filled.QueueMusic, UiIcon) {
                         pickFromDrawer("Playlists")
                     }
-                    DrawerItem("Genre", false, Icons.Filled.Audiotrack, Color(0xFFB9B3D6)) {
+                    DrawerItem("Genre", false, Icons.Filled.Audiotrack, UiIcon) {
                         pickFromDrawer("Genre")
                     }
 
@@ -771,7 +774,12 @@ fun PlayerContent(player: Player) {
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(Modifier.width(18.dp))
-                        Text("Smart Mode", color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        Text(
+                            "Smart Mode",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            modifier = Modifier.weight(1f)
+                        )
                         Switch(
                             checked = smart,
                             onCheckedChange = {
@@ -787,11 +795,21 @@ fun PlayerContent(player: Player) {
                         )
                     }
 
-                    DrawerItem("Liked Songs", filter == ListFilter.Liked, Icons.Filled.FavoriteBorder, UiIcon) {
+                    DrawerItem(
+                        "Liked Songs",
+                        filter == ListFilter.Liked,
+                        Icons.Filled.FavoriteBorder,
+                        UiIcon
+                    ) {
                         filter = ListFilter.Liked
                         scope.launch { drawerState.close() }
                     }
-                    DrawerItem("Hidden Songs", filter == ListFilter.Hidden, Icons.Filled.VisibilityOff, UiIcon) {
+                    DrawerItem(
+                        "Hidden Songs",
+                        filter == ListFilter.Hidden,
+                        Icons.Filled.VisibilityOff,
+                        UiIcon
+                    ) {
                         filter = ListFilter.Hidden
                         scope.launch { drawerState.close() }
                     }
@@ -1008,7 +1026,7 @@ fun PlayerContent(player: Player) {
                             )
                             Icon(
                                 Icons.Filled.Menu,
-                                contentDescription = "Menu",
+                                contentDescription = "Back to list",
                                 tint = UiIcon,
                                 modifier = Modifier
                                     .size(26.dp)
