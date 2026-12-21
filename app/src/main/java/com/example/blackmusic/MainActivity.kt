@@ -37,7 +37,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -84,7 +83,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -394,7 +392,7 @@ fun scoreMap(tracks: List<Track>, genres: Map<String, String>, liked: Set<String
 
 // ---------- BACKGROUND, ALBUM, PROGRESS, MINI PLAYER ----------
 
-// Poori screen ka blurred background
+// Poori screen ka blurred background. Library ke liye zyada dark.
 @Composable
 fun Backdrop(art: Uri?, sharp: Boolean) {
     val liquid = LocalLiquid.current
@@ -418,7 +416,7 @@ fun Backdrop(art: Uri?, sharp: Boolean) {
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (sharp) Modifier else Modifier.blur(70.dp))
-                    .alpha(if (sharp) 0.85f else 0.6f)
+                    .alpha(if (sharp) 0.85f else 0.4f)
             )
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
@@ -427,12 +425,12 @@ fun Backdrop(art: Uri?, sharp: Boolean) {
                 val c1 = Offset(w * (0.5f + 0.35f * sin(a)), h * (0.3f + 0.2f * cos(a)))
                 val c2 = Offset(w * (0.5f - 0.3f * cos(a)), h * (0.7f + 0.15f * sin(a)))
                 drawCircle(
-                    brush = Brush.radialGradient(listOf(Color(0x55B394FF), Color.Transparent), center = c1, radius = w),
+                    brush = Brush.radialGradient(listOf(Color(0x33B394FF), Color.Transparent), center = c1, radius = w),
                     radius = w,
                     center = c1
                 )
                 drawCircle(
-                    brush = Brush.radialGradient(listOf(Color(0x556A3DF0), Color.Transparent), center = c2, radius = w),
+                    brush = Brush.radialGradient(listOf(Color(0x336A3DF0), Color.Transparent), center = c2, radius = w),
                     radius = w,
                     center = c2
                 )
@@ -449,7 +447,7 @@ fun Backdrop(art: Uri?, sharp: Boolean) {
                                     Color.Black.copy(alpha = 0.9f)
                                 )
                             } else {
-                                listOf(Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0.6f))
+                                listOf(Color.Black.copy(alpha = 0.6f), Color.Black.copy(alpha = 0.85f))
                             }
                         )
                     )
@@ -542,6 +540,7 @@ fun MiniPlayer(
     Row(
         Modifier
             .fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(34.dp))
             .glass(34.dp)
             .clickable(onClick = onOpen)
             .padding(horizontal = 8.dp, vertical = 8.dp),
@@ -568,7 +567,7 @@ fun MiniPlayer(
             )
             Text(
                 artist,
-                color = Color.White.copy(alpha = 0.6f),
+                color = Color.White.copy(alpha = 0.85f),
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -584,7 +583,7 @@ fun MiniPlayer(
             Icon(
                 Icons.Filled.Shuffle,
                 contentDescription = "Shuffle",
-                tint = if (shuffle) PurpleStart else Color.White.copy(alpha = 0.7f),
+                tint = if (shuffle) PurpleStart else Color.White.copy(alpha = 0.85f),
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -631,7 +630,7 @@ fun MiniPlayer(
             Icon(
                 imageVector = if (repeatOne) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                 contentDescription = "Repeat",
-                tint = if (repeatOne) PurpleStart else Color.White.copy(alpha = 0.7f),
+                tint = if (repeatOne) PurpleStart else Color.White.copy(alpha = 0.85f),
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -679,12 +678,6 @@ fun PlayerContent(player: Player) {
     var playlists by remember { mutableStateOf(Store.playlists()) }
     var shuffle by remember { mutableStateOf(false) }
     var repeatOne by remember { mutableStateOf(false) }
-
-    val listState = rememberLazyListState()
-    val wave = rememberWaveState(listState)
-
-    var controlsTopPx by remember { mutableFloatStateOf(0f) }
-    val bottomEdge = if (controlsTopPx > 0f) controlsTopPx else 100_000f
 
     val speeds = remember { listOf(1f, 1.25f, 1.5f, 2f, 0.75f) }
     val speedLabels = remember { listOf("1x", "1.25x", "1.5x", "2x", "0.75x") }
@@ -801,725 +794,4 @@ fun PlayerContent(player: Player) {
     val cur = tracks.find { it.id == currentId }
     val listItems: List<Track> = shown
 
-    val tiles: List<Pair<String, ListFilter>> = buildList<Pair<String, ListFilter>> {
-        add("All" to ListFilter.All)
-        if (liked.isNotEmpty()) add("Liked" to ListFilter.Liked)
-        if (hiddenIds.isNotEmpty()) add("Hidden" to ListFilter.Hidden)
-        playlistNames.forEach { add("Playlist: $it" to ListFilter.Playlist(it)) }
-    }
-
-    fun recordPrevious() {
-        val prev = currentId ?: return
-        val dur = player.duration
-        val pos = player.currentPosition
-        if (dur <= 0) return
-        when {
-            pos >= dur * 9 / 10 -> Store.bumpStat(prev, 1, 0)
-            pos < dur * 3 / 10 -> Store.bumpStat(prev, 0, 1)
-        }
-    }
-
-    fun nextFrom(dir: Int): Track? {
-        if (playable.isEmpty()) return null
-        val c = tracks.find { it.id == currentId } ?: return playable.first()
-
-        if (shuffle) {
-            val others = playable.filter { it.id != c.id }
-            return others.randomOrNull() ?: playable.first()
-        }
-
-        if (smart && dir > 0) {
-            val others = playable.filter { it.id != c.id }
-            if (others.isEmpty()) return playable.first()
-            return others.shuffled().maxByOrNull { scores[it.id] ?: 0f }
-        }
-
-        val g = genres[c.id]?.takeIf { it.isNotBlank() && it != "Unknown" }
-        val group = if (g == null) playable else playable.filter { genres[it.id] == g }
-        val list = if (group.isEmpty()) playable else group
-        val pos = list.indexOfFirst { it.id == c.id }
-        if (pos < 0) return list.first()
-        return list[(pos + dir + list.size) % list.size]
-    }
-
-    fun playTrack(t: Track) {
-        scope.launch {
-            recordPrevious()
-            if (currentId != null && player.isPlaying) {
-                volume.animateTo(0f, tween(350))
-            }
-            currentId = t.id
-            val item = MediaItem.Builder()
-                .setUri(t.uri)
-                .setMediaId(t.id)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(titleOf(t))
-                        .setArtist(artistOf(t))
-                        .setArtworkUri(t.albumArt)
-                        .build()
-                )
-                .build()
-            player.setMediaItem(item)
-            player.setPlaybackSpeed(speeds[speedIdx])
-            player.prepare()
-            player.play()
-            volume.snapTo(0f)
-            volume.animateTo(1f, tween(700))
-        }
-    }
-
-    val onEnded by rememberUpdatedState {
-        val n = nextFrom(1)
-        if (n != null) playTrack(n)
-    }
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) onEnded()
-            }
-        }
-        player.addListener(listener)
-        onDispose { player.removeListener(listener) }
-    }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            position = player.currentPosition
-            duration = player.duration.coerceAtLeast(0L)
-            playing = player.isPlaying
-            delay(300)
-        }
-    }
-
-    fun closeMenu() {
-        mode = Mode.None
-        target = null
-    }
-
-    BackHandler {
-        when {
-            mode != Mode.None -> closeMenu()
-            showPlayer -> showPlayer = false
-            filter != ListFilter.All -> filter = ListFilter.All
-            else -> (context as? Activity)?.moveTaskToBack(true)
-        }
-    }
-
-    fun setHidden(id: String, hide: Boolean) {
-        val s = hiddenIds.toMutableSet()
-        if (hide) s.add(id) else s.remove(id)
-        hiddenIds = s
-        Store.saveHidden(s)
-    }
-
-    fun toggleLike(id: String) {
-        val s = liked.toMutableSet()
-        if (id in s) s.remove(id) else s.add(id)
-        liked = s
-        Store.saveLiked(s)
-    }
-
-    fun cycleSpeed() {
-        speedIdx = (speedIdx + 1) % speeds.size
-        player.setPlaybackSpeed(speeds[speedIdx])
-    }
-
-    fun shareTrack(t: Track) {
-        val i = Intent(Intent.ACTION_SEND).apply {
-            type = "audio/*"
-            putExtra(Intent.EXTRA_STREAM, t.uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(Intent.createChooser(i, "Share"))
-    }
-
-    fun addToPlaylist(name: String, id: String) {
-        val m = playlists.toMutableMap()
-        val list = (m[name] ?: emptyList()).toMutableList()
-        if (id !in list) list.add(id)
-        m[name] = list
-        playlists = m
-        Store.savePlaylists(m)
-    }
-
-    fun saveRename(t: Track, value: String) {
-        val m = renames.toMutableMap()
-        val v = value.trim()
-        if (v.isEmpty() || v == t.title) m.remove(t.id) else m[t.id] = v
-        renames = m
-        Store.saveRenames(m)
-    }
-
-    fun deleteTrack(t: Track) {
-        if (Build.VERSION.SDK_INT >= 30) {
-            val pi = MediaStore.createDeleteRequest(context.contentResolver, listOf(t.uri))
-            pendingDeleteIds = listOf(t.id)
-            deleteLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
-        } else {
-            try {
-                context.contentResolver.delete(t.uri, null, null)
-                tracks = tracks.filterNot { it.id == t.id }
-            } catch (e: Exception) {
-                // Delete nahi hua
-            }
-        }
-    }
-
-    val fieldColors = TextFieldDefaults.colors(
-        focusedTextColor = Color.White,
-        unfocusedTextColor = Color.White,
-        focusedContainerColor = Color.Transparent,
-        unfocusedContainerColor = Color.Transparent,
-        cursorColor = Color.White,
-        focusedIndicatorColor = Color.Transparent,
-        unfocusedIndicatorColor = Color.Transparent
-    )
-
-    val liquid = !dark
-    val isPlayerOpen = showPlayer && cur != null
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val statusTopPx = with(LocalDensity.current) { statusTop.toPx() }
-
-    CompositionLocalProvider(LocalLiquid provides liquid) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            if (isPlayerOpen && cur != null) {
-                // ----- FULL PLAYER -----
-                Backdrop(art = cur.albumArt, sharp = true)
-
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 10.dp)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Black Music",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp
-                        )
-                        Icon(
-                            Icons.Filled.MoreVert,
-                            contentDescription = "Options",
-                            tint = Color.White,
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clickable { mode = Mode.Categories }
-                        )
-                    }
-
-                    Spacer(Modifier.weight(1f))
-
-                    if (!liquid) {
-                        AlbumArt(
-                            art = cur.albumArt,
-                            grayscale = true,
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .fillMaxWidth(0.7f)
-                                .aspectRatio(1f)
-                        )
-                        Spacer(Modifier.height(16.dp))
-                    }
-
-                    LiquidPill(onClick = {
-                        target = cur
-                        mode = Mode.About
-                    }) {
-                        Text("About", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    Spacer(Modifier.height(12.dp))
-
-                    val isLiked = cur.id in liked
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                titleOf(cur),
-                                color = Color.White,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                artistOf(cur),
-                                color = Color.White.copy(alpha = 0.7f),
-                                fontSize = 15.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        GlassBubble(
-                            art = cur.albumArt,
-                            icon = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                            description = if (isLiked) "Unlike" else "Like",
-                            bubbleSize = 48.dp,
-                            iconSize = 24.dp,
-                            tint = if (isLiked) Color(0xFFFF453A) else Color.White
-                        ) { toggleLike(cur.id) }
-                    }
-                    Spacer(Modifier.height(12.dp))
-
-                    TubeProgressBar(
-                        value = if (duration > 0) position / duration.toFloat() else 0f,
-                        onChange = { player.seekTo((it * duration).toLong()) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(fmtTime(position), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
-                        Text(
-                            "-" + fmtTime(duration - position),
-                            color = Color.White.copy(alpha = 0.6f),
-                            fontSize = 12.sp
-                        )
-                    }
-                    Spacer(Modifier.height(16.dp))
-
-                    // Control bubbles
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        GlassBubble(
-                            art = cur.albumArt,
-                            icon = Icons.Filled.Replay30,
-                            description = "Back 30 seconds",
-                            bubbleSize = 56.dp,
-                            iconSize = 26.dp
-                        ) {
-                            player.seekTo((player.currentPosition - 30_000L).coerceAtLeast(0L))
-                        }
-                        GlassBubble(
-                            art = cur.albumArt,
-                            icon = Icons.Filled.SkipPrevious,
-                            description = "Previous",
-                            bubbleSize = 56.dp,
-                            iconSize = 26.dp
-                        ) {
-                            val p = nextFrom(-1)
-                            if (p != null) playTrack(p)
-                        }
-                        GlassBubble(
-                            art = cur.albumArt,
-                            icon = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            description = if (playing) "Pause" else "Play",
-                            bubbleSize = 84.dp,
-                            iconSize = 38.dp
-                        ) {
-                            if (player.isPlaying) player.pause() else player.play()
-                        }
-                        GlassBubble(
-                            art = cur.albumArt,
-                            icon = Icons.Filled.SkipNext,
-                            description = "Next",
-                            bubbleSize = 56.dp,
-                            iconSize = 26.dp
-                        ) {
-                            val n = nextFrom(1)
-                            if (n != null) playTrack(n)
-                        }
-                        GlassBubble(
-                            art = cur.albumArt,
-                            icon = Icons.Filled.Forward30,
-                            description = "Forward 30 seconds",
-                            bubbleSize = 56.dp,
-                            iconSize = 26.dp
-                        ) {
-                            player.seekTo(player.currentPosition + 30_000L)
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
-
-                    // Neeche ki row: speed, smart, share, cast, more
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LiquidPill(onClick = { cycleSpeed() }) {
-                            Text(
-                                speedLabels[speedIdx],
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        LiquidPill(active = smart, onClick = {
-                            smart = !smart
-                            Store.saveSmart(smart)
-                        }) {
-                            Icon(
-                                Icons.Filled.AutoAwesome,
-                                contentDescription = "Smart",
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(3.dp))
-                            Text("Smart", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        GlassBubble(
-                            art = cur.albumArt,
-                            icon = Icons.Filled.Share,
-                            description = "Share",
-                            bubbleSize = 42.dp,
-                            iconSize = 18.dp
-                        ) { shareTrack(cur) }
-                        GlassBubble(
-                            art = cur.albumArt,
-                            icon = Icons.Filled.Cast,
-                            description = "Cast",
-                            bubbleSize = 42.dp,
-                            iconSize = 18.dp
-                        ) {
-                            Toast.makeText(context, "Cast is not available yet", Toast.LENGTH_SHORT).show()
-                        }
-                        GlassBubble(
-                            art = cur.albumArt,
-                            icon = Icons.Filled.MoreHoriz,
-                            description = "More",
-                            bubbleSize = 42.dp,
-                            iconSize = 18.dp
-                        ) {
-                            mode = Mode.Categories
-                        }
-                    }
-                }
-            } else {
-                // ----- LIBRARY -----
-                Backdrop(art = cur?.albumArt, sharp = false)
-
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = statusTop + 96.dp,
-                        bottom = navBottom + 230.dp
-                    )
-                ) {
-                    if (permissionDenied) {
-                        item {
-                            Text(
-                                "Allow storage permission to see your songs",
-                                color = Color.White.copy(alpha = 0.7f),
-                                fontSize = 13.sp
-                            )
-                        }
-                    } else if (tracks.isEmpty()) {
-                        item {
-                            Text("No songs found", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
-                        }
-                    }
-
-                    itemsIndexed(listItems, key = { _, t -> t.id }) { index, t ->
-                        val selected = t.id == currentId
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp)
-                                // topLimit = screen ka top (0). topBand = status bar ka aadha hissa.
-                                // bottomBand = 10px: progress bar ke bahut qareeb hi fade.
-                                .waterRow(listState, wave, index, 0f, statusTopPx * 0.5f, bottomEdge, 10f)
-                                .glass(26.dp)
-                                .combinedClickable(
-                                    onClick = { playTrack(t) },
-                                    onLongClick = {
-                                        target = t
-                                        mode = Mode.Menu
-                                    }
-                                )
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AsyncImage(
-                                model = t.albumArt,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.DarkGray)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    titleOf(t),
-                                    color = Color.White,
-                                    fontSize = 17.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    artistOf(t),
-                                    color = Color.White.copy(alpha = 0.6f),
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            GlassIcon(Icons.Filled.MoreHoriz, "Options", size = 38.dp, iconSize = 18.dp) {
-                                target = t
-                                mode = Mode.Menu
-                            }
-                        }
-                    }
-                }
-
-                // Upar ka header (rows isse upar rehti hain)
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Black Music",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 28.sp
-                    )
-                    GlassIcon(Icons.Filled.MoreHoriz, "Categories", size = 40.dp, iconSize = 20.dp) {
-                        mode = Mode.Categories
-                    }
-                }
-
-                // Neeche: progress bar aur mini player (list ki bottom limit)
-                Column(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .onGloballyPositioned { controlsTopPx = it.positionInRoot().y }
-                        .navigationBarsPadding()
-                        .padding(start = 20.dp, end = 20.dp, bottom = 12.dp, top = 6.dp)
-                ) {
-                    val cc = cur
-                    if (cc != null) {
-                        ProgressBar(
-                            value = if (duration > 0) position / duration.toFloat() else 0f,
-                            onChange = { player.seekTo((it * duration).toLong()) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(fmtTime(position), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
-                            Text(
-                                "-" + fmtTime(duration - position),
-                                color = Color.White.copy(alpha = 0.6f),
-                                fontSize = 12.sp
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        MiniPlayer(
-                            title = titleOf(cc),
-                            artist = artistOf(cc),
-                            art = cc.albumArt,
-                            playing = playing,
-                            shuffle = shuffle,
-                            repeatOne = repeatOne,
-                            onOpen = { showPlayer = true },
-                            onShuffle = { shuffle = !shuffle },
-                            onPrev = {
-                                val p = nextFrom(-1)
-                                if (p != null) playTrack(p)
-                            },
-                            onPlayPause = {
-                                if (player.isPlaying) player.pause() else player.play()
-                            },
-                            onNext = {
-                                val n = nextFrom(1)
-                                if (n != null) playTrack(n)
-                            },
-                            onRepeat = {
-                                repeatOne = !repeatOne
-                                player.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-                            }
-                        )
-                    }
-                }
-            }
-
-            // ----- Categories (3 dots) -----
-            if (mode == Mode.Categories) {
-                GlassDialog(onDismiss = { closeMenu() }) {
-                    Text(
-                        "Choose a category",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
-                    )
-                    tiles.chunked(3).forEach { row ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            row.forEach { (label, f) ->
-                                FilterTile(label, Modifier.weight(1f)) {
-                                    filter = f
-                                    closeMenu()
-                                }
-                            }
-                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                    MenuRow(if (dark) "Liquid mode" else "Dark mode") {
-                        dark = !dark
-                        Store.saveDarkMode(dark)
-                        closeMenu()
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-            }
-
-            // ----- Track menu, about, playlist aur rename -----
-            val menuTrack = target
-            if (menuTrack != null && mode == Mode.Menu) {
-                GlassDialog(onDismiss = { closeMenu() }) {
-                    Text(
-                        titleOf(menuTrack),
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
-                    )
-                    MenuRow(if (menuTrack.id in liked) "Unlike" else "Like") {
-                        toggleLike(menuTrack.id)
-                        closeMenu()
-                    }
-                    MenuRow("Add to playlist") { mode = Mode.AddPlaylist }
-                    MenuRow(if (filter == ListFilter.Hidden) "Unhide" else "Hide") {
-                        setHidden(menuTrack.id, filter != ListFilter.Hidden)
-                        closeMenu()
-                    }
-                    MenuRow("Rename") {
-                        renameText = titleOf(menuTrack)
-                        mode = Mode.Rename
-                    }
-                    MenuRow("Delete", color = Color(0xFFFF453A)) {
-                        closeMenu()
-                        deleteTrack(menuTrack)
-                    }
-                }
-            }
-
-            if (menuTrack != null && mode == Mode.About) {
-                val st = Store.allStats()[menuTrack.id] ?: (0 to 0)
-                GlassDialog(onDismiss = { closeMenu() }) {
-                    Text(
-                        titleOf(menuTrack),
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
-                    )
-                    Text(
-                        "Full plays: ${st.first}",
-                        color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
-                    )
-                    Text(
-                        "Skipped: ${st.second}",
-                        color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
-                    )
-                    Text(
-                        if (menuTrack.id in liked) "You liked this song" else "Not in your liked songs",
-                        color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
-                    )
-                    MenuRow("Close", color = Color(0xFF64D2FF)) { closeMenu() }
-                }
-            }
-
-            if (menuTrack != null && mode == Mode.AddPlaylist) {
-                GlassDialog(onDismiss = { closeMenu() }) {
-                    Text(
-                        "Choose a playlist",
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
-                    )
-                    playlistNames.forEach { name ->
-                        MenuRow(name) {
-                            addToPlaylist(name, menuTrack.id)
-                            closeMenu()
-                        }
-                    }
-                    MenuRow("+ New playlist", color = Color(0xFF64D2FF)) {
-                        newPlaylistName = ""
-                        mode = Mode.NewPlaylist
-                    }
-                }
-            }
-
-            if (menuTrack != null && mode == Mode.NewPlaylist) {
-                GlassDialog(onDismiss = { closeMenu() }) {
-                    Text(
-                        "New playlist",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
-                    )
-                    TextField(
-                        value = newPlaylistName,
-                        onValueChange = { newPlaylistName = it },
-                        singleLine = true,
-                        placeholder = { Text("Enter a name") },
-                        colors = fieldColors,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                    )
-                    MenuRow("Save", color = Color(0xFF64D2FF)) {
-                        val n = newPlaylistName.trim()
-                        if (n.isNotEmpty()) addToPlaylist(n, menuTrack.id)
-                        closeMenu()
-                    }
-                }
-            }
-
-            if (menuTrack != null && mode == Mode.Rename) {
-                GlassDialog(onDismiss = { closeMenu() }) {
-                    Text(
-                        "Rename",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
-                    )
-                    TextField(
-                        value = renameText,
-                        onValueChange = { renameText = it },
-                        singleLine = true,
-                        colors = fieldColors,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                    )
-                    MenuRow("Save", color = Color(0xFF64D2FF)) {
-                        saveRename(menuTrack, renameText)
-                        closeMenu()
-                    }
-                }
-            }
-        }
-    }
-}
+    val tiles: List<Pair<String, ListFilter
