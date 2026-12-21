@@ -1231,9 +1231,9 @@ fun PlayerContent(player: Player) {
                             Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp)
-                                // topLimit = screen ka top (0). topBand = status bar + 60px.
-                                // Row status bar mein dakhil hote hi dhundli aur chhoti hokar dip hogi.
-                                .waterRow(listState, wave, index, 0f, statusTopPx + 60f, bottomEdge, 40f)
+                                // topLimit = screen ka top (0). topBand = status bar ka aadha hissa.
+                                // bottomBand = 10px: progress bar ke bahut qareeb hi fade.
+                                .waterRow(listState, wave, index, 0f, statusTopPx * 0.5f, bottomEdge, 10f)
                                 .glass(26.dp)
                                 .combinedClickable(
                                     onClick = { playTrack(t) },
