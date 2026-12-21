@@ -523,7 +523,7 @@ fun ProgressBar(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Mo
     }
 }
 
-// Neeche ka mini player: shuffle, previous, bada purple play, next, repeat
+// Neeche ka mini player
 @Composable
 fun MiniPlayer(
     title: String,
@@ -1087,7 +1087,7 @@ fun PlayerContent(player: Player) {
                     }
                     Spacer(Modifier.height(16.dp))
 
-                    // Control bubbles: screen ke andar fit hone wale size
+                    // Control bubbles
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1231,7 +1231,9 @@ fun PlayerContent(player: Player) {
                             Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp)
-                                .waterRow(listState, wave, index, 0f, statusTopPx, bottomEdge, 40f)
+                                // topLimit = screen ka top (0). topBand = status bar + 60px.
+                                // Row status bar mein dakhil hote hi dhundli aur chhoti hokar dip hogi.
+                                .waterRow(listState, wave, index, 0f, statusTopPx + 60f, bottomEdge, 40f)
                                 .glass(26.dp)
                                 .combinedClickable(
                                     onClick = { playTrack(t) },
@@ -1278,7 +1280,7 @@ fun PlayerContent(player: Player) {
                     }
                 }
 
-                // Upar ka header
+                // Upar ka header (rows isse upar rehti hain)
                 Row(
                     Modifier
                         .fillMaxWidth()
