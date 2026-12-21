@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.abs
 import kotlin.math.sin
 
-// Scroll ki speed se wave ki shiddat aur phase
+// Scroll ki speed se lehar ki shiddat aur phase
 class WaveState {
     var speed by mutableFloatStateOf(0f)
     var phase by mutableFloatStateOf(0f)
@@ -62,9 +62,15 @@ private fun GraphicsLayerScope.applyBlurApi31(radius: Float) {
         .asComposeRenderEffect()
 }
 
-// topLimit / bottomLimit: screen ke edges (px).
-// topBand / bottomBand: fade ka ilaqa (px). Band 0 ho to us taraf fade nahi hoga.
-// Row sirf in bands ke andar dhundli hoti hai, baaki jagah poori tarah dikhti hai.
+// topLimit / bottomLimit: screen ki coordinates (px).
+// topBand / bottomBand: dip ka ilaqa (px). Band 0 ho to us taraf koi effect nahi.
+//
+// Row jab status bar ki taraf jaati hai (top edge topBand ke andar aaye), to:
+//  - alpha kam hoti hai (dhundli hoti hai)
+//  - chhoti hoti hai (scale)
+//  - thoda upar sarakti hai (paani mein dubne ka tassur)
+//  - blur hoti hai
+// Jab row progress bar ki taraf jaati hai, to neeche wali band mein wahi effect hota hai.
 fun Modifier.waterRow(
     listState: LazyListState,
     wave: WaveState,
@@ -97,15 +103,15 @@ fun Modifier.waterRow(
             }
         }
 
-        // Upar: status bar ki taraf
+        // Upar: status bar ki taraf (dip effect)
         if (topBand > 0f) {
             val dTop = top - topLimit
             if (dTop < topBand) {
                 val t = (dTop / topBand).coerceIn(0f, 1f)
                 a *= t
-                dy -= (1f - t) * 12f
-                s *= 0.95f + 0.05f * t
-                blur = maxOf(blur, (1f - t) * 10f)
+                dy -= (1f - t) * 16f
+                s *= 0.85f + 0.15f * t
+                blur = maxOf(blur, (1f - t) * 12f)
             }
         }
     }
