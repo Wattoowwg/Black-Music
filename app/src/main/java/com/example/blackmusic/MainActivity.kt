@@ -42,6 +42,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -49,7 +50,6 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Replay30
@@ -84,6 +84,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -979,11 +980,12 @@ fun PlayerContent(player: Player) {
     val isPlayerOpen = showPlayer && cur != null
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val statusTopPx = with(LocalDensity.current) { statusTop.toPx() }
 
     CompositionLocalProvider(LocalLiquid provides liquid) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (isPlayerOpen && cur != null) {
-                // ----- FULL PLAYER (screenshot jaisa) -----
+                // ----- FULL PLAYER -----
                 Backdrop(art = cur.albumArt, sharp = true)
 
                 Column(
@@ -991,7 +993,7 @@ fun PlayerContent(player: Player) {
                         .fillMaxSize()
                         .statusBarsPadding()
                         .navigationBarsPadding()
-                        .padding(horizontal = 22.dp, vertical = 10.dp)
+                        .padding(horizontal = 20.dp, vertical = 10.dp)
                 ) {
                     Row(
                         Modifier.fillMaxWidth(),
@@ -1046,7 +1048,7 @@ fun PlayerContent(player: Player) {
                             Text(
                                 titleOf(cur),
                                 color = Color.White,
-                                fontSize = 26.sp,
+                                fontSize = 24.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1054,7 +1056,7 @@ fun PlayerContent(player: Player) {
                             Text(
                                 artistOf(cur),
                                 color = Color.White.copy(alpha = 0.7f),
-                                fontSize = 16.sp,
+                                fontSize = 15.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1063,12 +1065,12 @@ fun PlayerContent(player: Player) {
                             art = cur.albumArt,
                             icon = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                             description = if (isLiked) "Unlike" else "Like",
-                            bubbleSize = 52.dp,
-                            iconSize = 26.dp,
+                            bubbleSize = 48.dp,
+                            iconSize = 24.dp,
                             tint = if (isLiked) Color(0xFFFF453A) else Color.White
                         ) { toggleLike(cur.id) }
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     TubeProgressBar(
                         value = if (duration > 0) position / duration.toFloat() else 0f,
@@ -1076,15 +1078,16 @@ fun PlayerContent(player: Player) {
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(fmtTime(position), color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+                        Text(fmtTime(position), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                         Text(
                             "-" + fmtTime(duration - position),
                             color = Color.White.copy(alpha = 0.6f),
-                            fontSize = 13.sp
+                            fontSize = 12.sp
                         )
                     }
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(16.dp))
 
+                    // Control bubbles: screen ke andar fit hone wale size
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1094,8 +1097,8 @@ fun PlayerContent(player: Player) {
                             art = cur.albumArt,
                             icon = Icons.Filled.Replay30,
                             description = "Back 30 seconds",
-                            bubbleSize = 64.dp,
-                            iconSize = 30.dp
+                            bubbleSize = 56.dp,
+                            iconSize = 26.dp
                         ) {
                             player.seekTo((player.currentPosition - 30_000L).coerceAtLeast(0L))
                         }
@@ -1103,8 +1106,8 @@ fun PlayerContent(player: Player) {
                             art = cur.albumArt,
                             icon = Icons.Filled.SkipPrevious,
                             description = "Previous",
-                            bubbleSize = 64.dp,
-                            iconSize = 30.dp
+                            bubbleSize = 56.dp,
+                            iconSize = 26.dp
                         ) {
                             val p = nextFrom(-1)
                             if (p != null) playTrack(p)
@@ -1113,8 +1116,8 @@ fun PlayerContent(player: Player) {
                             art = cur.albumArt,
                             icon = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             description = if (playing) "Pause" else "Play",
-                            bubbleSize = 96.dp,
-                            iconSize = 42.dp
+                            bubbleSize = 84.dp,
+                            iconSize = 38.dp
                         ) {
                             if (player.isPlaying) player.pause() else player.play()
                         }
@@ -1122,8 +1125,8 @@ fun PlayerContent(player: Player) {
                             art = cur.albumArt,
                             icon = Icons.Filled.SkipNext,
                             description = "Next",
-                            bubbleSize = 64.dp,
-                            iconSize = 30.dp
+                            bubbleSize = 56.dp,
+                            iconSize = 26.dp
                         ) {
                             val n = nextFrom(1)
                             if (n != null) playTrack(n)
@@ -1132,14 +1135,15 @@ fun PlayerContent(player: Player) {
                             art = cur.albumArt,
                             icon = Icons.Filled.Forward30,
                             description = "Forward 30 seconds",
-                            bubbleSize = 64.dp,
-                            iconSize = 30.dp
+                            bubbleSize = 56.dp,
+                            iconSize = 26.dp
                         ) {
                             player.seekTo(player.currentPosition + 30_000L)
                         }
                     }
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(16.dp))
 
+                    // Neeche ki row: speed, smart, share, cast, more
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1149,7 +1153,7 @@ fun PlayerContent(player: Player) {
                             Text(
                                 speedLabels[speedIdx],
                                 color = Color.White,
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -1161,24 +1165,24 @@ fun PlayerContent(player: Player) {
                                 Icons.Filled.AutoAwesome,
                                 contentDescription = "Smart",
                                 tint = Color.White,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(14.dp)
                             )
-                            Spacer(Modifier.width(4.dp))
-                            Text("Smart", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(3.dp))
+                            Text("Smart", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                         GlassBubble(
                             art = cur.albumArt,
                             icon = Icons.Filled.Share,
                             description = "Share",
-                            bubbleSize = 52.dp,
-                            iconSize = 22.dp
+                            bubbleSize = 42.dp,
+                            iconSize = 18.dp
                         ) { shareTrack(cur) }
                         GlassBubble(
                             art = cur.albumArt,
                             icon = Icons.Filled.Cast,
                             description = "Cast",
-                            bubbleSize = 52.dp,
-                            iconSize = 22.dp
+                            bubbleSize = 42.dp,
+                            iconSize = 18.dp
                         ) {
                             Toast.makeText(context, "Cast is not available yet", Toast.LENGTH_SHORT).show()
                         }
@@ -1186,8 +1190,8 @@ fun PlayerContent(player: Player) {
                             art = cur.albumArt,
                             icon = Icons.Filled.MoreHoriz,
                             description = "More",
-                            bubbleSize = 52.dp,
-                            iconSize = 22.dp
+                            bubbleSize = 42.dp,
+                            iconSize = 18.dp
                         ) {
                             mode = Mode.Categories
                         }
@@ -1227,7 +1231,7 @@ fun PlayerContent(player: Player) {
                             Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp)
-                                .waterRow(listState, wave, index, 0f, bottomEdge)
+                                .waterRow(listState, wave, index, 0f, statusTopPx, bottomEdge, 40f)
                                 .glass(26.dp)
                                 .combinedClickable(
                                     onClick = { playTrack(t) },
