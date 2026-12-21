@@ -62,15 +62,17 @@ private fun GraphicsLayerScope.applyBlurApi31(radius: Float) {
         .asComposeRenderEffect()
 }
 
-// topLimit: screen ka upar wala edge (status bar).
-// bottomLimit: progress bar ka upar wala edge.
-// Row in edges ke qareeb dhundli, chhoti, blur wali aur dheere dheere gayab hoti hai.
+// topLimit / bottomLimit: screen ke edges (px).
+// topBand / bottomBand: fade ka ilaqa (px). Band 0 ho to us taraf fade nahi hoga.
+// Row sirf in bands ke andar dhundli hoti hai, baaki jagah poori tarah dikhti hai.
 fun Modifier.waterRow(
     listState: LazyListState,
     wave: WaveState,
     index: Int,
     topLimit: Float,
-    bottomLimit: Float
+    topBand: Float,
+    bottomLimit: Float,
+    bottomBand: Float
 ): Modifier = graphicsLayer {
     val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
 
@@ -82,26 +84,29 @@ fun Modifier.waterRow(
     if (info != null) {
         val top = info.offset.toFloat()
         val bottom = (info.offset + info.size).toFloat()
-        val band = 110f
 
         // Neeche: progress bar ki taraf
-        val dBottom = bottomLimit - bottom
-        if (dBottom < band) {
-            val t = (dBottom / band).coerceIn(0f, 1f)
-            a *= t
-            dy += (1f - t) * 24f
-            s *= 0.9f + 0.1f * t
-            blur = maxOf(blur, (1f - t) * 14f)
+        if (bottomBand > 0f) {
+            val dBottom = bottomLimit - bottom
+            if (dBottom < bottomBand) {
+                val t = (dBottom / bottomBand).coerceIn(0f, 1f)
+                a *= t
+                dy += (1f - t) * 12f
+                s *= 0.95f + 0.05f * t
+                blur = maxOf(blur, (1f - t) * 10f)
+            }
         }
 
         // Upar: status bar ki taraf
-        val dTop = top - topLimit
-        if (dTop < band) {
-            val t = (dTop / band).coerceIn(0f, 1f)
-            a *= t
-            dy -= (1f - t) * 24f
-            s *= 0.9f + 0.1f * t
-            blur = maxOf(blur, (1f - t) * 14f)
+        if (topBand > 0f) {
+            val dTop = top - topLimit
+            if (dTop < topBand) {
+                val t = (dTop / topBand).coerceIn(0f, 1f)
+                a *= t
+                dy -= (1f - t) * 12f
+                s *= 0.95f + 0.05f * t
+                blur = maxOf(blur, (1f - t) * 10f)
+            }
         }
     }
 
