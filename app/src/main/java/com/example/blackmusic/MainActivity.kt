@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Forward30
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
@@ -70,7 +69,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -390,7 +388,7 @@ fun scoreMap(tracks: List<Track>, genres: Map<String, String>, liked: Set<String
 
 // ---------- BACKGROUND, ALBUM, PROGRESS, MINI PLAYER ----------
 
-// Poori screen ka blurred background. Library ke liye zyada dark.
+// Poori screen ka blurred background
 @Composable
 fun Backdrop(art: Uri?, sharp: Boolean) {
     val liquid = LocalLiquid.current
@@ -449,3 +447,511 @@ fun Backdrop(art: Uri?, sharp: Boolean) {
             )
         }
     }
+}
+
+// Album poster. Dark mode mein grayscale.
+@Composable
+fun AlbumArt(art: Uri, grayscale: Boolean, modifier: Modifier = Modifier) {
+    val cf: ColorFilter? =
+        if (grayscale) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null
+    Box(
+        modifier
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xFF1A1A1A))
+    ) {
+        AsyncImage(
+            model = art,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            colorFilter = cf,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+// Library ka progress bar: white, bubble thumb
+@Composable
+fun ProgressBar(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier) {
+    val v = value.coerceIn(0f, 1f)
+    val latest = rememberUpdatedState(onChange)
+    Canvas(
+        modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { o -> latest.value((o.x / size.width).coerceIn(0f, 1f)) }
+                )
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { change, _ ->
+                        latest.value((change.position.x / size.width).coerceIn(0f, 1f))
+                    }
+                )
+            }
+    ) {
+        val cy = size.height / 2f
+        val trackH = 6.dp.toPx()
+        val radius = CornerRadius(trackH / 2f, trackH / 2f)
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.2f),
+            topLeft = Offset(0f, cy - trackH / 2f),
+            size = Size(size.width, trackH),
+            cornerRadius = radius
+        )
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(0f, cy - trackH / 2f),
+            size = Size(size.width * v, trackH),
+            cornerRadius = radius
+        )
+        drawCircle(
+            color = Color.White,
+            radius = 8.dp.toPx(),
+            center = Offset(size.width * v, cy)
+        )
+    }
+}
+
+// Neeche ka mini player
+@Composable
+fun MiniPlayer(
+    title: String,
+    artist: String,
+    art: Uri,
+    playing: Boolean,
+    shuffle: Boolean,
+    repeatOne: Boolean,
+    onOpen: () -> Unit,
+    onShuffle: () -> Unit,
+    onPrev: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onRepeat: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .glass(34.dp)
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AsyncImage(
+            model = art,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.DarkGray)
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                artist,
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onShuffle),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Filled.Shuffle,
+                contentDescription = "Shuffle",
+                tint = if (shuffle) PurpleStart else Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Box(
+            Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onPrev),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Filled.SkipPrevious,
+                contentDescription = "Previous",
+                tint = Color.White,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Box(
+            Modifier
+                .size(54.dp)
+                .clip(CircleShape)
+                .background(purpleBrush)
+                .clickable(onClick = onPlayPause),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                contentDescription = if (playing) "Pause" else "Play",
+                tint = Color.White,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+        Box(
+            Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onNext),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Filled.SkipNext,
+                contentDescription = "Next",
+                tint = Color.White,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onRepeat),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (repeatOne) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                contentDescription = "Repeat",
+                tint = if (repeatOne) PurpleStart else Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+// ---------- SCREEN (player service se connect) ----------
+
+@Composable
+fun PlayerScreen() {
+    val context = LocalContext.current
+    var controller by remember { mutableStateOf<Player?>(null) }
+
+    DisposableEffect(Unit) {
+        val token = SessionToken(context, ComponentName(context, MusicService::class.java))
+        val future = MediaController.Builder(context, token).buildAsync()
+        future.addListener(
+            { controller = future.get() },
+            ContextCompat.getMainExecutor(context)
+        )
+        onDispose { MediaController.releaseFuture(future) }
+    }
+
+    val p = controller
+    if (p != null) {
+        PlayerContent(p)
+    } else {
+        Box(Modifier.fillMaxSize().background(Color.Black))
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun PlayerContent(player: Player) {
+    val context = LocalContext.current
+
+    var tracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var permissionDenied by remember { mutableStateOf(false) }
+    var dark by remember { mutableStateOf(Store.darkMode()) }
+
+    var hiddenIds by remember { mutableStateOf(Store.hidden()) }
+    var liked by remember { mutableStateOf(Store.liked()) }
+    var smart by remember { mutableStateOf(Store.smart()) }
+    var renames by remember { mutableStateOf(Store.renames()) }
+    var playlists by remember { mutableStateOf(Store.playlists()) }
+    var shuffle by remember { mutableStateOf(false) }
+    var repeatOne by remember { mutableStateOf(false) }
+
+    val speeds = remember { listOf(1f, 1.25f, 1.5f, 2f, 0.75f) }
+    val speedLabels = remember { listOf("1x", "1.25x", "1.5x", "2x", "0.75x") }
+    var speedIdx by remember { mutableIntStateOf(0) }
+
+    val genres = remember { mutableStateMapOf<String, String>() }
+    val songs = remember { mutableStateMapOf<String, Boolean>() }
+    val names = remember { mutableStateMapOf<String, Pair<String, String>>() }
+
+    var showPlayer by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf<ListFilter>(ListFilter.All) }
+    var currentId by remember { mutableStateOf<String?>(null) }
+    var position by remember { mutableLongStateOf(0L) }
+    var duration by remember { mutableLongStateOf(0L) }
+    var playing by remember { mutableStateOf(false) }
+
+    var target by remember { mutableStateOf<Track?>(null) }
+    var mode by remember { mutableStateOf(Mode.None) }
+    var renameText by remember { mutableStateOf("") }
+    var newPlaylistName by remember { mutableStateOf("") }
+    var pendingDeleteIds by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    val volume = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(volume.value) { player.volume = volume.value }
+
+    val deleteLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val ids = pendingDeleteIds.toSet()
+            val cid = currentId
+            if (cid != null && cid in ids) {
+                player.stop()
+                currentId = null
+            }
+            tracks = tracks.filterNot { it.id in ids }
+        }
+        pendingDeleteIds = emptyList()
+    }
+
+    val notifLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    val permission = if (Build.VERSION.SDK_INT >= 33) {
+        Manifest.permission.READ_MEDIA_AUDIO
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+    val permLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) tracks = loadTracks(context) else permissionDenied = true
+        if (Build.VERSION.SDK_INT >= 33) {
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    LaunchedEffect(Unit) { permLauncher.launch(permission) }
+
+    LaunchedEffect(tracks) {
+        for (t in tracks) {
+            if (songs.containsKey(t.id)) continue
+            val cached = Store.analysis(t.id)
+            if (cached != null && cached.first.isNotBlank()) {
+                genres[t.id] = cached.first
+                songs[t.id] = cached.second
+                continue
+            }
+            val r = withContext(Dispatchers.IO) { GenreClassifier.analyse(context, t.uri) }
+            val g = r.genre ?: "Unknown"
+            genres[t.id] = g
+            songs[t.id] = r.isSong
+            if (r.genre != null || r.isSong) Store.saveAnalysis(t.id, g, r.isSong)
+        }
+    }
+
+    LaunchedEffect(tracks) {
+        for (t in tracks) {
+            if (names.containsKey(t.id)) continue
+            val cached = Store.names(t.id)
+            if (cached != null) {
+                names[t.id] = cached
+                continue
+            }
+            val r = withContext(Dispatchers.IO) { NameResolver.resolve(t.title, t.artist) }
+            if (r != null) {
+                names[t.id] = r
+                Store.saveName(t.id, r.first, r.second)
+            }
+        }
+    }
+
+    fun titleOf(t: Track): String =
+        displayTitle(renames[t.id] ?: names[t.id]?.first ?: t.title)
+
+    fun artistOf(t: Track): String = names[t.id]?.second ?: t.artist
+    fun isHidden(t: Track): Boolean = t.id in hiddenIds
+    fun isSong(t: Track): Boolean = songs[t.id] != false
+
+    val playable = tracks.filter { !isHidden(it) && isSong(it) }
+    val scores = remember(tracks.size, liked, genres.size, songs.size, hiddenIds) {
+        scoreMap(playable, genres, liked)
+    }
+    val shown = tracks.filter { t ->
+        when (val f = filter) {
+            ListFilter.All -> !isHidden(t) && isSong(t)
+            ListFilter.Hidden -> isHidden(t)
+            ListFilter.Liked -> !isHidden(t) && t.id in liked
+            is ListFilter.Playlist -> !isHidden(t) && t.id in (playlists[f.name] ?: emptyList())
+        }
+    }
+    val playlistNames = playlists.keys.sorted()
+    val cur = tracks.find { it.id == currentId }
+
+    val tiles: List<Pair<String, ListFilter>> = buildList<Pair<String, ListFilter>> {
+        add("All" to ListFilter.All)
+        if (liked.isNotEmpty()) add("Liked" to ListFilter.Liked)
+        if (hiddenIds.isNotEmpty()) add("Hidden" to ListFilter.Hidden)
+        playlistNames.forEach { add("Playlist: $it" to ListFilter.Playlist(it)) }
+    }
+
+    fun recordPrevious() {
+        val prev = currentId ?: return
+        val dur = player.duration
+        val pos = player.currentPosition
+        if (dur <= 0) return
+        if (pos >= dur * 9 / 10) {
+            Store.bumpStat(prev, 1, 0)
+        } else if (pos < dur * 3 / 10) {
+            Store.bumpStat(prev, 0, 1)
+        }
+    }
+
+    fun nextFrom(dir: Int): Track? {
+        if (playable.isEmpty()) return null
+        val c = tracks.find { it.id == currentId } ?: return playable.first()
+
+        if (shuffle) {
+            val others = playable.filter { it.id != c.id }
+            return others.randomOrNull() ?: playable.first()
+        }
+
+        if (smart && dir > 0) {
+            val others = playable.filter { it.id != c.id }
+            if (others.isEmpty()) return playable.first()
+            return others.shuffled().maxByOrNull { scores[it.id] ?: 0f }
+        }
+
+        val g = genres[c.id]?.takeIf { it.isNotBlank() && it != "Unknown" }
+        val group = if (g == null) playable else playable.filter { genres[it.id] == g }
+        val list = if (group.isEmpty()) playable else group
+        val pos = list.indexOfFirst { it.id == c.id }
+        if (pos < 0) return list.first()
+        return list[(pos + dir + list.size) % list.size]
+    }
+
+    fun playTrack(t: Track) {
+        scope.launch {
+            recordPrevious()
+            if (currentId != null && player.isPlaying) {
+                volume.animateTo(0f, tween(350))
+            }
+            currentId = t.id
+            val item = MediaItem.Builder()
+                .setUri(t.uri)
+                .setMediaId(t.id)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(titleOf(t))
+                        .setArtist(artistOf(t))
+                        .setArtworkUri(t.albumArt)
+                        .build()
+                )
+                .build()
+            player.setMediaItem(item)
+            player.setPlaybackSpeed(speeds[speedIdx])
+            player.prepare()
+            player.play()
+            volume.snapTo(0f)
+            volume.animateTo(1f, tween(700))
+        }
+    }
+
+    val onEnded by rememberUpdatedState {
+        val n = nextFrom(1)
+        if (n != null) playTrack(n)
+    }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) onEnded()
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            position = player.currentPosition
+            duration = player.duration.coerceAtLeast(0L)
+            playing = player.isPlaying
+            delay(300)
+        }
+    }
+
+    fun closeMenu() {
+        mode = Mode.None
+        target = null
+    }
+
+    BackHandler {
+        when {
+            mode != Mode.None -> closeMenu()
+            showPlayer -> showPlayer = false
+            filter != ListFilter.All -> filter = ListFilter.All
+            else -> (context as? Activity)?.moveTaskToBack(true)
+        }
+    }
+
+    fun setHidden(id: String, hide: Boolean) {
+        val s = hiddenIds.toMutableSet()
+        if (hide) s.add(id) else s.remove(id)
+        hiddenIds = s
+        Store.saveHidden(s)
+    }
+
+    fun toggleLike(id: String) {
+        val s = liked.toMutableSet()
+        if (id in s) s.remove(id) else s.add(id)
+        liked = s
+        Store.saveLiked(s)
+    }
+
+    fun cycleSpeed() {
+        speedIdx = (speedIdx + 1) % speeds.size
+        player.setPlaybackSpeed(speeds[speedIdx])
+    }
+
+    fun shareTrack(t: Track) {
+        val i = Intent(Intent.ACTION_SEND).apply {
+            type = "audio/*"
+            putExtra(Intent.EXTRA_STREAM, t.uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(i, "Share"))
+    }
+
+    fun addToPlaylist(name: String, id: String) {
+        val m = playlists.toMutableMap()
+        val list = (m[name] ?: emptyList()).toMutableList()
+        if (id !in list) list.add(id)
+        m[name] = list
+        playlists = m
+        Store.savePlaylists(m)
+    }
+
+    fun saveRename(t: Track, value: String) {
+        val m = renames.toMutableMap()
+        val v = value.trim()
+        if (v.isEmpty() || v == t.title) m.remove(t.id) else m[t.id] = v
+        renames = m
+        Store.saveRenames(m)
+    }
+
+    fun deleteTrack(t: Track) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val pi = MediaStore.createDeleteRequest(context.contentResolver, listOf(t.uri))
+            pendingDeleteIds = listOf(t.id)
+            deleteLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+        } else {
+            try {
+                context.contentResolver.delete(t.uri, null, null)
+                tracks = tracks.filterNot { it
