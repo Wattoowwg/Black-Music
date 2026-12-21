@@ -954,4 +954,553 @@ fun PlayerContent(player: Player) {
         } else {
             try {
                 context.contentResolver.delete(t.uri, null, null)
-                tracks = tracks.filterNot { it
+                tracks = tracks.filterNot { it.id == t.id }
+            } catch (e: Exception) {
+                // Delete nahi hua
+            }
+        }
+    }
+
+    val fieldColors = TextFieldDefaults.colors(
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+        focusedContainerColor = Color.Transparent,
+        unfocusedContainerColor = Color.Transparent,
+        cursorColor = Color.White,
+        focusedIndicatorColor = Color.Transparent,
+        unfocusedIndicatorColor = Color.Transparent
+    )
+
+    val liquid = !dark
+    val isPlayerOpen = showPlayer && cur != null
+
+    CompositionLocalProvider(LocalLiquid provides liquid) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            if (isPlayerOpen && cur != null) {
+                // ----- FULL PLAYER -----
+                Backdrop(art = cur.albumArt, sharp = true)
+
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Black Music",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 22.sp
+                        )
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = "Options",
+                            tint = Color.White,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clickable { mode = Mode.Categories }
+                        )
+                    }
+
+                    Spacer(Modifier.weight(1f))
+
+                    if (!liquid) {
+                        AlbumArt(
+                            art = cur.albumArt,
+                            grayscale = true,
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .fillMaxWidth(0.7f)
+                                .aspectRatio(1f)
+                        )
+                        Spacer(Modifier.height(16.dp))
+                    }
+
+                    LiquidPill(onClick = {
+                        target = cur
+                        mode = Mode.About
+                    }) {
+                        Text("About", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(12.dp))
+
+                    val isLiked = cur.id in liked
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                titleOf(cur),
+                                color = Color.White,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                artistOf(cur),
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 15.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        GlassBubble(
+                            art = cur.albumArt,
+                            icon = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            description = if (isLiked) "Unlike" else "Like",
+                            bubbleSize = 48.dp,
+                            iconSize = 24.dp,
+                            tint = if (isLiked) Color(0xFFFF453A) else Color.White
+                        ) { toggleLike(cur.id) }
+                    }
+                    Spacer(Modifier.height(12.dp))
+
+                    TubeProgressBar(
+                        value = if (duration > 0) position / duration.toFloat() else 0f,
+                        onChange = { player.seekTo((it * duration).toLong()) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(fmtTime(position), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                        Text(
+                            "-" + fmtTime(duration - position),
+                            color = Color.White.copy(alpha = 0.6f),
+                            fontSize = 12.sp
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+
+                    // Control bubbles
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GlassBubble(
+                            art = cur.albumArt,
+                            icon = Icons.Filled.Replay30,
+                            description = "Back 30 seconds",
+                            bubbleSize = 56.dp,
+                            iconSize = 26.dp
+                        ) {
+                            player.seekTo((player.currentPosition - 30_000L).coerceAtLeast(0L))
+                        }
+                        GlassBubble(
+                            art = cur.albumArt,
+                            icon = Icons.Filled.SkipPrevious,
+                            description = "Previous",
+                            bubbleSize = 56.dp,
+                            iconSize = 26.dp
+                        ) {
+                            val p = nextFrom(-1)
+                            if (p != null) playTrack(p)
+                        }
+                        GlassBubble(
+                            art = cur.albumArt,
+                            icon = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            description = if (playing) "Pause" else "Play",
+                            bubbleSize = 84.dp,
+                            iconSize = 38.dp
+                        ) {
+                            if (player.isPlaying) player.pause() else player.play()
+                        }
+                        GlassBubble(
+                            art = cur.albumArt,
+                            icon = Icons.Filled.SkipNext,
+                            description = "Next",
+                            bubbleSize = 56.dp,
+                            iconSize = 26.dp
+                        ) {
+                            val n = nextFrom(1)
+                            if (n != null) playTrack(n)
+                        }
+                        GlassBubble(
+                            art = cur.albumArt,
+                            icon = Icons.Filled.Forward30,
+                            description = "Forward 30 seconds",
+                            bubbleSize = 56.dp,
+                            iconSize = 26.dp
+                        ) {
+                            player.seekTo(player.currentPosition + 30_000L)
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+
+                    // Neeche ki row: speed, smart, share, cast, more
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LiquidPill(onClick = { cycleSpeed() }) {
+                            Text(
+                                speedLabels[speedIdx],
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        LiquidPill(active = smart, onClick = {
+                            smart = !smart
+                            Store.saveSmart(smart)
+                        }) {
+                            Icon(
+                                Icons.Filled.AutoAwesome,
+                                contentDescription = "Smart",
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(3.dp))
+                            Text("Smart", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        GlassBubble(
+                            art = cur.albumArt,
+                            icon = Icons.Filled.Share,
+                            description = "Share",
+                            bubbleSize = 42.dp,
+                            iconSize = 18.dp
+                        ) { shareTrack(cur) }
+                        GlassBubble(
+                            art = cur.albumArt,
+                            icon = Icons.Filled.Cast,
+                            description = "Cast",
+                            bubbleSize = 42.dp,
+                            iconSize = 18.dp
+                        ) {
+                            Toast.makeText(context, "Cast is not available yet", Toast.LENGTH_SHORT).show()
+                        }
+                        GlassBubble(
+                            art = cur.albumArt,
+                            icon = Icons.Filled.MoreHoriz,
+                            description = "More",
+                            bubbleSize = 42.dp,
+                            iconSize = 18.dp
+                        ) {
+                            mode = Mode.Categories
+                        }
+                    }
+                }
+            } else {
+                // ----- LIBRARY -----
+                Backdrop(art = cur?.albumArt, sharp = false)
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 80.dp,
+                        bottom = 230.dp
+                    )
+                ) {
+                    if (permissionDenied) {
+                        item {
+                            Text(
+                                "Allow storage permission to see your songs",
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 13.sp
+                            )
+                        }
+                    } else if (tracks.isEmpty()) {
+                        item {
+                            Text("No songs found", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                        }
+                    }
+
+                    itemsIndexed(shown, key = { _, t -> t.id }) { _, t ->
+                        val selected = t.id == currentId
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .glass(26.dp)
+                                .combinedClickable(
+                                    onClick = { playTrack(t) },
+                                    onLongClick = {
+                                        target = t
+                                        mode = Mode.Menu
+                                    }
+                                )
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AsyncImage(
+                                model = t.albumArt,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.DarkGray)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    titleOf(t),
+                                    color = Color.White,
+                                    fontSize = 17.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    artistOf(t),
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            GlassIcon(Icons.Filled.MoreHoriz, "Options", size = 38.dp, iconSize = 18.dp) {
+                                target = t
+                                mode = Mode.Menu
+                            }
+                        }
+                    }
+                }
+
+                // Upar ka header: sirf ⋯ button
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    GlassIcon(Icons.Filled.MoreHoriz, "Categories", size = 40.dp, iconSize = 20.dp) {
+                        mode = Mode.Categories
+                    }
+                }
+
+                // Neeche: progress bar aur mini player
+                Column(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(start = 20.dp, end = 20.dp, bottom = 12.dp, top = 6.dp)
+                ) {
+                    val cc = cur
+                    if (cc != null) {
+                        ProgressBar(
+                            value = if (duration > 0) position / duration.toFloat() else 0f,
+                            onChange = { player.seekTo((it * duration).toLong()) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(fmtTime(position), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                            Text(
+                                "-" + fmtTime(duration - position),
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 12.sp
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        MiniPlayer(
+                            title = titleOf(cc),
+                            artist = artistOf(cc),
+                            art = cc.albumArt,
+                            playing = playing,
+                            shuffle = shuffle,
+                            repeatOne = repeatOne,
+                            onOpen = { showPlayer = true },
+                            onShuffle = { shuffle = !shuffle },
+                            onPrev = {
+                                val p = nextFrom(-1)
+                                if (p != null) playTrack(p)
+                            },
+                            onPlayPause = {
+                                if (player.isPlaying) player.pause() else player.play()
+                            },
+                            onNext = {
+                                val n = nextFrom(1)
+                                if (n != null) playTrack(n)
+                            },
+                            onRepeat = {
+                                repeatOne = !repeatOne
+                                player.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                            }
+                        )
+                    }
+                }
+            }
+
+            // ----- Categories (3 dots) -----
+            if (mode == Mode.Categories) {
+                GlassDialog(onDismiss = { closeMenu() }) {
+                    Text(
+                        "Choose a category",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
+                    )
+                    tiles.chunked(3).forEach { row ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            row.forEach { (label, f) ->
+                                FilterTile(label, Modifier.weight(1f)) {
+                                    filter = f
+                                    closeMenu()
+                                }
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                    MenuRow(if (dark) "Liquid mode" else "Dark mode") {
+                        dark = !dark
+                        Store.saveDarkMode(dark)
+                        closeMenu()
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+
+            // ----- Track menu, about, playlist aur rename -----
+            val menuTrack = target
+            if (menuTrack != null && mode == Mode.Menu) {
+                GlassDialog(onDismiss = { closeMenu() }) {
+                    Text(
+                        titleOf(menuTrack),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
+                    )
+                    MenuRow(if (menuTrack.id in liked) "Unlike" else "Like") {
+                        toggleLike(menuTrack.id)
+                        closeMenu()
+                    }
+                    MenuRow("Add to playlist") { mode = Mode.AddPlaylist }
+                    MenuRow(if (filter == ListFilter.Hidden) "Unhide" else "Hide") {
+                        setHidden(menuTrack.id, filter != ListFilter.Hidden)
+                        closeMenu()
+                    }
+                    MenuRow("Rename") {
+                        renameText = titleOf(menuTrack)
+                        mode = Mode.Rename
+                    }
+                    MenuRow("Delete", color = Color(0xFFFF453A)) {
+                        closeMenu()
+                        deleteTrack(menuTrack)
+                    }
+                }
+            }
+
+            if (menuTrack != null && mode == Mode.About) {
+                val st = Store.allStats()[menuTrack.id] ?: (0 to 0)
+                GlassDialog(onDismiss = { closeMenu() }) {
+                    Text(
+                        titleOf(menuTrack),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
+                    )
+                    Text(
+                        "Full plays: ${st.first}",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
+                    )
+                    Text(
+                        "Skipped: ${st.second}",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
+                    )
+                    Text(
+                        if (menuTrack.id in liked) "You liked this song" else "Not in your liked songs",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp)
+                    )
+                    MenuRow("Close", color = Color(0xFF64D2FF)) { closeMenu() }
+                }
+            }
+
+            if (menuTrack != null && mode == Mode.AddPlaylist) {
+                GlassDialog(onDismiss = { closeMenu() }) {
+                    Text(
+                        "Choose a playlist",
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
+                    )
+                    playlistNames.forEach { name ->
+                        MenuRow(name) {
+                            addToPlaylist(name, menuTrack.id)
+                            closeMenu()
+                        }
+                    }
+                    MenuRow("+ New playlist", color = Color(0xFF64D2FF)) {
+                        newPlaylistName = ""
+                        mode = Mode.NewPlaylist
+                    }
+                }
+            }
+
+            if (menuTrack != null && mode == Mode.NewPlaylist) {
+                GlassDialog(onDismiss = { closeMenu() }) {
+                    Text(
+                        "New playlist",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
+                    )
+                    TextField(
+                        value = newPlaylistName,
+                        onValueChange = { newPlaylistName = it },
+                        singleLine = true,
+                        placeholder = { Text("Enter a name") },
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    )
+                    MenuRow("Save", color = Color(0xFF64D2FF)) {
+                        val n = newPlaylistName.trim()
+                        if (n.isNotEmpty()) addToPlaylist(n, menuTrack.id)
+                        closeMenu()
+                    }
+                }
+            }
+
+            if (menuTrack != null && mode == Mode.Rename) {
+                GlassDialog(onDismiss = { closeMenu() }) {
+                    Text(
+                        "Rename",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
+                    )
+                    TextField(
+                        value = renameText,
+                        onValueChange = { renameText = it },
+                        singleLine = true,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    )
+                    MenuRow("Save", color = Color(0xFF64D2FF)) {
+                        saveRename(menuTrack, renameText)
+                        closeMenu()
+                    }
+                }
+            }
+        }
+    }
+}
